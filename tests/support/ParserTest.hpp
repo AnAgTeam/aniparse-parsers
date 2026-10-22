@@ -6,9 +6,9 @@
 #pragma once
 #include "catch_amalgamated.hpp"
 
-#include "aniparse/ClientContext.hpp"
+#include "aniparse/runtime/RequestContext.hpp"
 #include "aniparse/net/CookieJar.hpp"
-#include "aniparse/Parser.hpp"
+#include "aniparse/source/Parser.hpp"
 
 #include <boost/json.hpp>
 
@@ -45,43 +45,43 @@ struct DummyCookieJar : CookieJar {
 };
 
 /// A logger that drops every message.
-struct DummyLogger : LoggerContext {
+struct DummyLogger : Logger {
 	void log(LogLevel, std::string_view, std::string_view, std::source_location) override {}
 };
 
 /// A client that returns a preset response for every request and records the last
 /// one it received, so a test can assert both the mapped result and the request the
 /// getter built (its URL, params and cookies).
-struct CannedClientMock : ClientContext {
-	explicit CannedClientMock(Response<ResponseData> response)
+struct CannedClientMock : HttpClient {
+	explicit CannedClientMock(Response<HttpResponse> response)
 		: response(std::move(response)) {}
 
-	NetworkRequestTask<ResponseData> do_request(ConfiguredGetRequest request) override {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredGetRequest request) override {
 		this->request = std::move(request);
 		co_return response;
 	}
-	NetworkRequestTask<ResponseData> do_request(ConfiguredPostRequest request) override {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostRequest request) override {
 		this->request = std::move(request);
 		co_return response;
 	}
-	NetworkRequestTask<ResponseData> do_request(ConfiguredPostMultipartRequest request) override {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest request) override {
 		this->request = std::move(request);
 		co_return response;
 	}
-	void apply_client_config(ClientConfig) override {}
+	void apply_client_config(HttpClientConfig) override {}
 	std::shared_ptr<CookieJar> make_cookie_jar() override { return std::make_shared<DummyCookieJar>(); }
 
 	std::variant<std::monostate,
 	             ConfiguredGetRequest,
 	             ConfiguredPostRequest,
 	             ConfiguredPostMultipartRequest> request;
-	Response<ResponseData> response;
+	Response<HttpResponse> response;
 };
 
 /// A client mock that replays @p body with @p status for every request.
 inline std::shared_ptr<CannedClientMock> make_mock(std::string body, long status = 200) {
 	return std::make_shared<CannedClientMock>(
-	    ResponseData{ .status_code = status, .body = std::move(body) });
+	    HttpResponse{ .status_code = status, .body = std::move(body) });
 }
 
 /**
@@ -93,7 +93,7 @@ inline std::shared_ptr<CannedClientMock> make_mock(std::string body, long status
  * produce the same bytes. A getter that answers a detail call by re-parsing the listing
  * response would pass. This one routes, so the two are distinguishable.
  */
-struct RoutedClientMock : ClientContext {
+struct RoutedClientMock : HttpClient {
 	/// @param routes   matched in order; the first key that appears in the URL wins.
 	/// @param fallback served when no route matches — a 404, so an unrouted request is a
 	///                 test failure rather than a silently wrong body.
@@ -101,16 +101,16 @@ struct RoutedClientMock : ClientContext {
 	                          long status = 200)
 		: routes(std::move(routes)), status(status) {}
 
-	NetworkRequestTask<ResponseData> do_request(ConfiguredGetRequest request) override {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredGetRequest request) override {
 		co_return answer(request.request.url);
 	}
-	NetworkRequestTask<ResponseData> do_request(ConfiguredPostRequest request) override {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostRequest request) override {
 		co_return answer(request.request.url);
 	}
-	NetworkRequestTask<ResponseData> do_request(ConfiguredPostMultipartRequest request) override {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest request) override {
 		co_return answer(request.request.url);
 	}
-	void apply_client_config(ClientConfig) override {}
+	void apply_client_config(HttpClientConfig) override {}
 	std::shared_ptr<CookieJar> make_cookie_jar() override { return std::make_shared<DummyCookieJar>(); }
 
 	/// How many requests the getter made. A card served from the constructor costs zero.
@@ -118,31 +118,31 @@ struct RoutedClientMock : ClientContext {
 	std::vector<std::string> urls;
 
 private:
-	ResponseData answer(const std::string& url) {
+	HttpResponse answer(const std::string& url) {
 		++requests;
 		urls.push_back(url);
 		for (const auto& [key, body] : routes) {
 			if (url.find(key) != std::string::npos) {
-				return ResponseData{ .status_code = status, .body = body };
+				return HttpResponse{ .status_code = status, .body = body };
 			}
 		}
-		return ResponseData{ .status_code = 404, .body = "{}" };
+		return HttpResponse{ .status_code = 404, .body = "{}" };
 	}
 
 	std::vector<std::pair<std::string, std::string>> routes;
 	long status;
 };
 
-inline RequestorContext context_over(std::shared_ptr<RoutedClientMock> mock) {
-	return RequestorContext(std::move(mock),
+inline RequestContext context_over(std::shared_ptr<RoutedClientMock> mock) {
+	return RequestContext(std::move(mock),
 	                        std::make_shared<DummyLogger>(),
 	                        std::make_shared<ParserConfig>());
 }
 
 /// A context over @p mock with the inert logger and an empty config. The mock is
 /// kept alive by the returned context; hold the same handle to inspect the request.
-inline RequestorContext context_over(std::shared_ptr<CannedClientMock> mock) {
-	return RequestorContext(std::move(mock),
+inline RequestContext context_over(std::shared_ptr<CannedClientMock> mock) {
+	return RequestContext(std::move(mock),
 	                        std::make_shared<DummyLogger>(),
 	                        std::make_shared<ParserConfig>());
 }
@@ -183,7 +183,7 @@ inline bool live_mode() {
 	return live;
 }
 
-using LiveClientFactory = std::function<std::shared_ptr<ClientContext>()>;
+using LiveClientFactory = std::function<std::shared_ptr<HttpClient>()>;
 
 /// The process-wide factory for the real HTTP client, installed by a registrar TU
 /// (@see set_live_client_factory). Empty when the build ships no live transport.
@@ -193,7 +193,7 @@ inline LiveClientFactory& live_client_factory() {
 }
 
 /// Install the real-client factory. Backend-agnostic: the caller decides which
-/// concrete ClientContext to build (curl, NSURLSession, ...), keeping the tests and
+/// concrete HttpClient to build (curl, NSURLSession, ...), keeping the tests and
 /// this header free of any backend dependency.
 inline void set_live_client_factory(LiveClientFactory factory) {
 	live_client_factory() = std::move(factory);
@@ -203,7 +203,7 @@ inline void set_live_client_factory(LiveClientFactory factory) {
 /// API for @p parser (ANIPARSE_TEST_LIVE set). In live mode the parser's make_config
 /// stamps its id + headers onto the real transport, exactly as production would.
 /// @throws std::runtime_error in live mode when no live client was registered.
-inline RequestorContext data_context(const Parser& parser, std::string_view fixture_rel) {
+inline RequestContext data_context(const Parser& parser, std::string_view fixture_rel) {
 	if (!live_mode()) {
 		return context_over(make_mock(read_fixture(fixture_rel)));
 	}
@@ -211,7 +211,7 @@ inline RequestorContext data_context(const Parser& parser, std::string_view fixt
 	if (!factory) {
 		throw std::runtime_error("ANIPARSE_TEST_LIVE is set but no live client is registered in this build");
 	}
-	RequestorContext base(factory(), std::make_shared<DummyLogger>(), nullptr);
+	RequestContext base(factory(), std::make_shared<DummyLogger>(), nullptr);
 	return base.new_with_config(parser.profile("main")->make_config());
 }
 

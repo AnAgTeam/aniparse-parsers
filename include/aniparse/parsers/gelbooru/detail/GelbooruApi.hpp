@@ -4,8 +4,8 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/types/Headers.hpp"
-#include "aniparse/images/Image.hpp"
+#include "aniparse/net/Headers.hpp"
+#include "aniparse/images/ImagesGetter.hpp"
 
 #include <boost/json.hpp>
 
@@ -15,14 +15,14 @@
 #include <string_view>
 
 namespace aniparse {
-class RequestorContext;
+class RequestContext;
 }
 
 namespace aniparse::parsers::gelbooru {
 
 /// Headers the DAPI expects: a descriptive User-Agent. Credentials (api_key +
 /// user_id) are NOT headers — they ride as query params in the config, stamped by
-/// ParserProfile::authenticate_context.
+/// ParserProfile::authenticate.
 Headers api_headers();
 
 /// The numeric id in a Gelbooru post/pool URL query ("...&id=12345"), if present.

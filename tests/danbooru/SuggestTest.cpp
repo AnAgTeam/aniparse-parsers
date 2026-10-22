@@ -32,7 +32,7 @@ std::shared_ptr<parsertest::CannedClientMock> suggest_mock() {
 
 CORO_TEST_CASE("suggest maps autocomplete entries onto search-key axes", "[danbooru]") {
 	auto mock = suggest_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruImagesGetter getter;
 	auto result = co_await getter.suggest(context, "cir", std::nullopt);
@@ -54,7 +54,7 @@ CORO_TEST_CASE("suggest maps autocomplete entries onto search-key axes", "[danbo
 
 CORO_TEST_CASE("suggest builds the autocomplete request; artist kind narrows the type", "[danbooru]") {
 	auto mock = suggest_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruImagesGetter getter;
 	auto result = co_await getter.suggest(context, "cir", std::string(search_keys::artist));
@@ -69,14 +69,14 @@ CORO_TEST_CASE("suggest builds the autocomplete request; artist kind narrows the
 	CHECK(req.url_params.get("search[type]") == "artist");   // artist axis -> dedicated type
 }
 
-CORO_TEST_CASE("suggest advertises the capability in search_support", "[danbooru]") {
+CORO_TEST_CASE("suggest advertises the capability in load_search_capabilities", "[danbooru]") {
 	auto mock = suggest_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruImagesGetter getter;
-	auto support = co_await getter.search_support(context);
+	auto support = co_await getter.load_search_capabilities(context);
 	REQUIRE(support.has_value());
-	CHECK(support->compatibilities.has(compatibilities_flags::supports_suggestions));
+	CHECK(support->capabilities.has(capabilities_flags::supports_suggestions));
 	REQUIRE(support->supported_suggestion_kinds.size() == 1);
 	CHECK(support->supported_suggestion_kinds.front() == search_keys::artist);
 }
@@ -85,6 +85,6 @@ CORO_TEST_CASE("suggest advertises the capability in search_support", "[danbooru
 // danbooru.donmai.us endpoint under ANIPARSE_TEST_LIVE=1.
 CORO_TEST_CASE("Danbooru: suggest shape (fixture by default, live under ANIPARSE_TEST_LIVE)", "[danbooru][live]") {
 	parsers::DanbooruParser parser;
-	RequestorContext context = data_context(parser, "danbooru/fixtures/autocomplete_cirno.json");
+	RequestContext context = data_context(parser, "danbooru/fixtures/autocomplete_cirno.json");
 	co_await danbooru_checks::assert_suggest_shape(context, "cir");
 }

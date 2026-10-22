@@ -3,7 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 #include "aniparse/parsers/anilist/AniListMangaGetter.hpp"
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
@@ -23,7 +23,7 @@ namespace {
 	/// item-offset GetFilters::from onto a page number + intra-page skip.
 	constexpr pageoff per_page = 30;
 
-	/// Filter-group key shared between search_support (fills the options) and
+	/// Filter-group key shared between load_search_capabilities (fills the options) and
 	/// search (reads them back), so the two sides never drift.
 	constexpr std::string_view filter_key_genres = "genres";
 
@@ -158,7 +158,7 @@ namespace {
 	}
 } // namespace
 
-NetworkRequestTask<SearchCapabilities> AniListCatalogGetter::search_support_for(RequestorContext context) const {
+NetworkRequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_for(RequestContext context) const {
 	// Genres come from the live GenreCollection; sorts are static. (Caching the
 	// fetched option catalog would spare the per-call fetch.)
 	SupportedSearchFilters filters;
@@ -212,17 +212,17 @@ NetworkRequestTask<SearchCapabilities> AniListCatalogGetter::search_support_for(
 	};
 }
 
-CatalogLatestSupport AniListCatalogGetter::latest_support_for() const noexcept {
+CatalogLatestCapabilities AniListCatalogGetter::latest_capabilities_for() const noexcept {
 	// Latest is recency-ordered (UPDATED_AT); no selectable sort.
-	return CatalogLatestSupport{};
+	return CatalogLatestCapabilities{};
 }
 
 NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
-    RequestorContext context, SearchRequestQuery query, GetFilters filters) const {
+    RequestContext context, SearchRequestQuery query, GetFilters filters) const {
 	// Reject an unsupported filter/sort up front with a typed error, rather than
-	// letting the API silently drop it. (search_support fetches the genre catalog;
-	// a real deployment would cache it — see search_support's note.)
-	auto support = co_await search_support(context);
+	// letting the API silently drop it. (load_search_capabilities fetches the genre catalog;
+	// a real deployment would cache it — see load_search_capabilities's note.)
+	auto support = co_await load_search_capabilities(context);
 	if (!support) {
 		co_return unexpected(std::move(support.error()));
 	}
@@ -285,7 +285,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items
 }
 
 NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
-    RequestorContext context, GetFilters filters) const {
+    RequestContext context, GetFilters filters) const {
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_response_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
@@ -311,7 +311,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items
 }
 
 NetworkRequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(
-    RequestorContext, ParsedUrl url) const {
+    RequestContext, ParsedUrl url) const {
 	// The media id is the numeric segment of the URL path; the getter needs only
 	// that, so no network call is required here.
 	std::optional<int> id = anilist::extract_media_id(url.path());

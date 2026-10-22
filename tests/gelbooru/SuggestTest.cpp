@@ -31,7 +31,7 @@ std::shared_ptr<parsertest::CannedClientMock> suggest_mock() {
 
 CORO_TEST_CASE("gelbooru suggest maps autocomplete2 rows onto search-key axes", "[gelbooru]") {
 	auto mock = suggest_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	GelbooruImagesGetter getter;
 	auto result = co_await getter.suggest(context, "cat", std::nullopt);
@@ -50,7 +50,7 @@ CORO_TEST_CASE("gelbooru suggest maps autocomplete2 rows onto search-key axes", 
 
 CORO_TEST_CASE("gelbooru suggest builds the autocomplete2 request", "[gelbooru]") {
 	auto mock = suggest_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	GelbooruImagesGetter getter;
 	auto result = co_await getter.suggest(context, "cat", std::nullopt);
@@ -65,20 +65,20 @@ CORO_TEST_CASE("gelbooru suggest builds the autocomplete2 request", "[gelbooru]"
 	CHECK(req.url_params.get("type") == "tag_query");
 }
 
-CORO_TEST_CASE("gelbooru advertises suggestions in search_support", "[gelbooru]") {
+CORO_TEST_CASE("gelbooru advertises suggestions in load_search_capabilities", "[gelbooru]") {
 	auto mock = suggest_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	GelbooruImagesGetter getter;
-	auto support = co_await getter.search_support(context);
+	auto support = co_await getter.load_search_capabilities(context);
 	REQUIRE(support.has_value());
-	CHECK(support->compatibilities.has(compatibilities_flags::supports_suggestions));
+	CHECK(support->capabilities.has(capabilities_flags::supports_suggestions));
 }
 
 // autocomplete2 needs no credentials, so this runs live under ANIPARSE_TEST_LIVE
 // (search cannot — the DAPI is auth-walled).
 CORO_TEST_CASE("Gelbooru: suggest shape (fixture by default, live under ANIPARSE_TEST_LIVE)", "[gelbooru][live]") {
 	parsers::GelbooruParser parser;
-	RequestorContext context = data_context(parser, "gelbooru/fixtures/autocomplete_cat.json");
+	RequestContext context = data_context(parser, "gelbooru/fixtures/autocomplete_cat.json");
 	co_await gelbooru_checks::assert_suggest_shape(context, "cat");
 }

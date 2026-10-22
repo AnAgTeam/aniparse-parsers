@@ -23,7 +23,7 @@
  */
 namespace danbooru_checks {
 
-inline coro::task<void> assert_search_shape(aniparse::RequestorContext context, std::string tags) {
+inline coro::task<void> assert_search_shape(aniparse::RequestContext context, std::string tags) {
 	using namespace aniparse;
 
 	parsers::DanbooruImagesGetter getter;
@@ -56,7 +56,7 @@ inline coro::task<void> assert_search_shape(aniparse::RequestorContext context, 
 
 // Structural invariants of Danbooru autocomplete, shared by the fixture and live
 // suggest tests: some suggestions come back, and each carries an insertable token.
-inline coro::task<void> assert_suggest_shape(aniparse::RequestorContext context, std::string partial) {
+inline coro::task<void> assert_suggest_shape(aniparse::RequestContext context, std::string partial) {
 	using namespace aniparse;
 
 	parsers::DanbooruImagesGetter getter;

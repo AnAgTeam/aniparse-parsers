@@ -3,8 +3,8 @@
  */
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
-#include "aniparse/catalog/content/Catalog.hpp"
-#include "aniparse/ParserStore.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
+#include "aniparse/source/ParserStore.hpp"
 #include "aniparse/parsers/kitsu/KitsuParser.hpp"
 #include "aniparse/parsers/anilist/AniListParser.hpp"
 #include "aniparse/parsers/demo/DemoParser.hpp"

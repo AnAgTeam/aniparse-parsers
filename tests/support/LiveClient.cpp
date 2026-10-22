@@ -22,7 +22,7 @@ namespace {
 // A disk-caching client over the real network: the first live run populates the
 // cache, later runs replay from it — so re-running the live tests does not re-hit
 // the source (and its rate limits). The one-arg ctor defaults the upstream to the
-// curl AsyncClient.
+// curl CurlHttpClient.
 const bool registered_live_client = [] {
 	aniparse::parsertest::set_live_client_factory([] {
 		std::filesystem::path cache_dir =

@@ -63,14 +63,14 @@ namespace {
 	public:
 		Headers api_headers() const override { return gelbooru::api_headers(); }
 
-		SearchCapabilities search_support() const override {
+		SearchCapabilities load_search_capabilities() const override {
 			// Tags are open-vocabulary free text; only the mappable sorts and
 			// autocomplete are declared. Autocomplete has a single default kind (all
 			// tags), so no kinds are advertised.
 			return SearchCapabilities{
 			    .supported_sorts = supported_sorts(),
-			    .compatibilities = compatibilities_flags::default_flags
-			                     | compatibilities_flags::supports_suggestions,
+			    .capabilities = capabilities_flags::default_flags
+			                     | capabilities_flags::supports_suggestions,
 			};
 		}
 

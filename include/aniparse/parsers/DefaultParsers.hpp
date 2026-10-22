@@ -4,7 +4,7 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/ParserStore.hpp"
+#include "aniparse/source/ParserStore.hpp"
 
 namespace aniparse::parsers {
 

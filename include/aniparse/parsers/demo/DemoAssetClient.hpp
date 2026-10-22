@@ -4,7 +4,7 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/ClientContext.hpp"
+#include "aniparse/runtime/RequestContext.hpp"
 
 #include <memory>
 
@@ -22,6 +22,6 @@ namespace aniparse::parsers::demo {
  * @param inner The real transport to delegate to. Must be non-null.
  * @return The wrapping client (or @p inner unchanged if it is null).
  */
-[[nodiscard]] std::shared_ptr<ClientContext> wrap_demo_assets(std::shared_ptr<ClientContext> inner);
+[[nodiscard]] std::shared_ptr<HttpClient> wrap_demo_assets(std::shared_ptr<HttpClient> inner);
 
 } // namespace aniparse::parsers::demo

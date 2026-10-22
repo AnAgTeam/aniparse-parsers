@@ -35,7 +35,7 @@ std::shared_ptr<parsertest::CannedClientMock> page_mock() {
 
 CORO_TEST_CASE("search maps a posts page into container getters", "[danbooru]") {
 	auto mock = page_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cirno" }, GetFilters{});
@@ -95,7 +95,7 @@ CORO_TEST_CASE("info goes back to the source instead of answering from the card"
 	        { "/posts.json",    read_fixture("danbooru/fixtures/posts_page.json") },
 	        { "/posts/5000010", read_fixture("danbooru/fixtures/post_still.json") },
 	    });
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cirno" }, GetFilters{});
@@ -112,7 +112,7 @@ CORO_TEST_CASE("info goes back to the source instead of answering from the card"
 	CHECK(mock->requests == 1);
 
 	// info() fetches — and returns what the SOURCE said, not what the card said.
-	auto fresh = co_await page->results[0].item->info(context);
+	auto fresh = co_await page->results[0].item->load_info(context);
 	REQUIRE(fresh.has_value());
 	CHECK(mock->requests == 2);
 	CHECK(fresh->id == 5000001);
@@ -123,13 +123,13 @@ CORO_TEST_CASE("info goes back to the source instead of answering from the card"
 // copy of the test and nothing backend-specific here.
 CORO_TEST_CASE("Danbooru: search shape (fixture by default, live under ANIPARSE_TEST_LIVE)", "[danbooru][live]") {
 	parsers::DanbooruParser parser;
-	RequestorContext context = data_context(parser, "danbooru/fixtures/posts_page.json");
+	RequestContext context = data_context(parser, "danbooru/fixtures/posts_page.json");
 	co_await danbooru_checks::assert_search_shape(context, "cirno rating:general");
 }
 
 CORO_TEST_CASE("search builds the /posts.json request with tags, page and limit", "[danbooru]") {
 	auto mock = page_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cirno" }, GetFilters{});
@@ -147,7 +147,7 @@ CORO_TEST_CASE("search builds the /posts.json request with tags, page and limit"
 
 CORO_TEST_CASE("search folds a supported sort into an order: metatag", "[danbooru]") {
 	auto mock = page_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	GetFilters filters;
 	filters.sort = SortOrder{ .key = std::string(sort_keys::popularity), .ascending = false };

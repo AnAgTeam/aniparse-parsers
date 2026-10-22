@@ -4,8 +4,8 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/types/Headers.hpp"
-#include "aniparse/images/Image.hpp"
+#include "aniparse/net/Headers.hpp"
+#include "aniparse/images/ImagesGetter.hpp"
 
 #include <boost/json.hpp>
 
@@ -15,7 +15,7 @@
 #include <string_view>
 
 namespace aniparse {
-class RequestorContext;
+class RequestContext;
 }
 
 namespace aniparse::parsers::danbooru {

@@ -11,8 +11,8 @@
 #include <memory>
 
 // AniList's search() is the one getter that issues TWO requests: it fetches the
-// genre catalog through search_support() before running the query itself. That made
-// it the one place where a cancelled request could be swallowed — search_support
+// genre catalog through load_search_capabilities() before running the query itself. That made
+// it the one place where a cancelled request could be swallowed — load_search_capabilities
 // deliberately degrades on failure (serve sorts, skip genres), and a cancellation
 // took that same path: it reported success with an empty filter set, search() then
 // fired its own request anyway, and a genre query came back as InvalidArguments
@@ -28,33 +28,33 @@ using aniparse::parsers::AniListCatalogGetter;
 namespace {
 
 /// A client that cancels every request, and counts how many it was asked to make.
-struct CancellingClientMock : ClientContext {
-	NetworkRequestTask<ResponseData> do_request(ConfiguredGetRequest) override {
+struct CancellingClientMock : HttpClient {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredGetRequest) override {
 		++requests;
 		co_return cancelled();
 	}
-	NetworkRequestTask<ResponseData> do_request(ConfiguredPostRequest) override {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostRequest) override {
 		++requests;
 		co_return cancelled();
 	}
-	NetworkRequestTask<ResponseData> do_request(ConfiguredPostMultipartRequest) override {
+	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest) override {
 		++requests;
 		co_return cancelled();
 	}
-	void apply_client_config(ClientConfig) override {}
+	void apply_client_config(HttpClientConfig) override {}
 	std::shared_ptr<CookieJar> make_cookie_jar() override {
 		return std::make_shared<parsertest::DummyCookieJar>();
 	}
 
-	static Response<ResponseData> cancelled() {
+	static Response<HttpResponse> cancelled() {
 		return make_response_error(RequestErrorCode::Cancelled, "cancelled");
 	}
 
 	int requests = 0;
 };
 
-RequestorContext context_over(std::shared_ptr<CancellingClientMock> mock) {
-	return RequestorContext(std::move(mock),
+RequestContext context_over(std::shared_ptr<CancellingClientMock> mock) {
+	return RequestContext(std::move(mock),
 	                        std::make_shared<parsertest::DummyLogger>(),
 	                        std::make_shared<ParserConfig>());
 }
@@ -63,14 +63,14 @@ RequestorContext context_over(std::shared_ptr<CancellingClientMock> mock) {
 
 CORO_TEST_CASE("search reports a cancelled genre fetch as cancelled", "[anilist]") {
 	auto mock = std::make_shared<CancellingClientMock>();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	AniListCatalogGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "frieren" }, GetFilters{});
 
 	REQUIRE_FALSE(page.has_value());
 	// Not NetworkError, and above all not InvalidArguments — which is what came back
-	// before, because the swallowed cancel left search_support advertising no filters.
+	// before, because the swallowed cancel left load_search_capabilities advertising no filters.
 	REQUIRE(page.error().code == RequestErrorCode::Cancelled);
 
 	// And it stopped at the first request: a cancelled search must not put a second
@@ -78,12 +78,12 @@ CORO_TEST_CASE("search reports a cancelled genre fetch as cancelled", "[anilist]
 	REQUIRE(mock->requests == 1);
 }
 
-CORO_TEST_CASE("search_support reports a cancelled request rather than degrading", "[anilist]") {
+CORO_TEST_CASE("load_search_capabilities reports a cancelled request rather than degrading", "[anilist]") {
 	auto mock = std::make_shared<CancellingClientMock>();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	AniListCatalogGetter getter;
-	auto support = co_await getter.search_support(context);
+	auto support = co_await getter.load_search_capabilities(context);
 
 	// A genuine network failure still degrades to "sorts only" (that is deliberate),
 	// but a cancellation is the caller asking to stop, so it must surface.

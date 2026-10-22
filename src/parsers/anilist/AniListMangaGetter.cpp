@@ -72,7 +72,7 @@ namespace {
 AniListMangaGetter::AniListMangaGetter(int media_id, std::optional<MangaInfo> preview)
     : media_id_(media_id), preview_(std::move(preview)) {}
 
-MangaGetterCompatibilities AniListMangaGetter::compatibilities() const noexcept {
+MangaGetterCapabilities AniListMangaGetter::capabilities() const noexcept {
 	return {};
 }
 
@@ -83,7 +83,7 @@ std::optional<MangaInfo> AniListMangaGetter::preview_info() const noexcept {
 	return preview_;
 }
 
-NetworkRequestTask<MangaInfo> AniListMangaGetter::info(RequestorContext context) const {
+NetworkRequestTask<MangaInfo> AniListMangaGetter::load_info(RequestContext context) const {
 	boost::json::object variables;
 	variables["id"] = media_id_;
 
@@ -108,8 +108,8 @@ NetworkRequestTask<MangaInfo> AniListMangaGetter::info(RequestorContext context)
 	co_return anilist::media_to_info(*media);
 }
 
-NetworkRequestTask<PageResults<RelatedWork>> AniListMangaGetter::related(
-    RequestorContext context, GetFilters filters) const {
+NetworkRequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
+    RequestContext context, GetFilters filters) const {
 	boost::json::object variables;
 	variables["id"] = media_id_;
 
@@ -190,14 +190,14 @@ NetworkRequestTask<PageResults<RelatedWork>> AniListMangaGetter::related(
 	co_return works;
 }
 
-NetworkRequestTask<PageResults<MangaPage>> AniListMangaGetter::chapter_pages(
-    RequestorContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
+NetworkRequestTask<PageResults<MangaPage>> AniListMangaGetter::load_chapter_pages(
+    RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
 	// AniList is a metadata source: it catalogs manga but hosts no chapter images.
 	co_return make_response_error(RequestErrorCode::NotImplemented,
 	                              "AniList does not host chapter pages");
 }
 
-std::string AniListMangaGetter::canonical_url(RequestorContext context) const {
+std::string AniListMangaGetter::canonical_url(RequestContext context) const {
 	return std::string(context.canonical_base_url("https://anilist.co")) + "/manga/"
 	     + std::to_string(media_id_);
 }

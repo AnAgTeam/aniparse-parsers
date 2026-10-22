@@ -21,10 +21,10 @@ using aniparse::parsertest::read_fixture;
 
 CORO_TEST_CASE("pool info maps name, size and description", "[danbooru]") {
 	auto mock = make_mock(read_fixture("danbooru/fixtures/pool_touhou.json"));
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruPoolGetter getter(1234);
-	auto info = co_await getter.info(context);
+	auto info = co_await getter.load_info(context);
 	REQUIRE(info.has_value());
 
 	CHECK(info->id == 1234);
@@ -37,7 +37,7 @@ CORO_TEST_CASE("pool info maps name, size and description", "[danbooru]") {
 
 CORO_TEST_CASE("pool items page through the posts, skipping banned", "[danbooru]") {
 	auto mock = make_mock(read_fixture("danbooru/fixtures/posts_page.json"));
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruPoolGetter getter(1234);
 	auto page = co_await getter.items(context, GetFilters{ .from = 0, .limit = 20 });
@@ -55,7 +55,7 @@ CORO_TEST_CASE("pool items page through the posts, skipping banned", "[danbooru]
 
 CORO_TEST_CASE("pool items build the ordpool request with paging", "[danbooru]") {
 	auto mock = make_mock(read_fixture("danbooru/fixtures/posts_page.json"));
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	DanbooruPoolGetter getter(1234);
 	auto page = co_await getter.items(context, GetFilters{ .from = 40, .limit = 20 });

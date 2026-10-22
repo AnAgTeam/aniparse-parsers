@@ -17,7 +17,7 @@ namespace aniparse::parsers {
 KitsuMangaGetter::KitsuMangaGetter(std::string ref, std::optional<MangaInfo> preview)
     : ref_(std::move(ref)), preview_(std::move(preview)) {}
 
-MangaGetterCompatibilities KitsuMangaGetter::compatibilities() const noexcept {
+MangaGetterCapabilities KitsuMangaGetter::capabilities() const noexcept {
 	return {};
 }
 
@@ -28,7 +28,7 @@ std::optional<MangaInfo> KitsuMangaGetter::preview_info() const noexcept {
 	return preview_;
 }
 
-NetworkRequestTask<MangaInfo> KitsuMangaGetter::info(RequestorContext context) const {
+NetworkRequestTask<MangaInfo> KitsuMangaGetter::load_info(RequestContext context) const {
 	// A numeric ref addresses the resource directly (/manga/{id}); a slug is
 	// resolved through the collection filter (/manga?filter[slug]=). Categories and
 	// mappings are sideloaded, so tags and this item's ids on other sites come back
@@ -65,14 +65,14 @@ NetworkRequestTask<MangaInfo> KitsuMangaGetter::info(RequestorContext context) c
 	co_return kitsu::media_to_info(*resource, included);
 }
 
-NetworkRequestTask<PageResults<MangaPage>> KitsuMangaGetter::chapter_pages(
-    RequestorContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
+NetworkRequestTask<PageResults<MangaPage>> KitsuMangaGetter::load_chapter_pages(
+    RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
 	// Kitsu is a metadata source: it catalogs manga but hosts no chapter images.
 	co_return make_response_error(RequestErrorCode::NotImplemented,
 	                              "Kitsu does not host chapter pages");
 }
 
-std::string KitsuMangaGetter::canonical_url(RequestorContext context) const {
+std::string KitsuMangaGetter::canonical_url(RequestContext context) const {
 	return std::string(context.canonical_base_url("https://kitsu.app")) + "/manga/" + ref_;
 }
 

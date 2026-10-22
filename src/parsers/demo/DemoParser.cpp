@@ -3,7 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/demo/DemoParser.hpp"
 #include "aniparse/parsers/demo/DemoCatalogGetter.hpp"
 
@@ -20,15 +20,15 @@ std::string DemoParser::identifier() const {
 	return "Demo";
 }
 
-std::vector<CatalogScope> DemoParser::scope_descriptors() const {
-	return { CatalogScope{
+std::vector<CatalogInfo> DemoParser::scope_descriptors() const {
+	return { CatalogInfo{
 	    .id = "main",
 	    .name = info().name,
 	    .kinds = catalog_kinds::manga,
 	    .capabilities = {
 	        .reading = true,
 	        .watching = false,
-	        .flags = compatibilities_flags::supports_suggestions,
+	        .flags = capabilities_flags::supports_suggestions,
 	    },
 	} };
 }
@@ -43,7 +43,7 @@ GetterSuggestionResult DemoParser::suggest_getter(const ParsedUrl& /*url*/) cons
 	return GetterSuggestionResult{ .type = GetterSuggestionType::Manga, .scope_id = "main" };
 }
 
-std::unique_ptr<CatalogRootGetter> DemoParser::make_catalog_getter(CatalogScope scope) const {
+std::unique_ptr<CatalogRootGetter> DemoParser::make_catalog_getter(CatalogInfo scope) const {
 	return std::make_unique<DemoCatalogGetter>(std::move(scope));
 }
 

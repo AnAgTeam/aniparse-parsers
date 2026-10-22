@@ -4,7 +4,7 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/manga/Manga.hpp"
+#include "aniparse/manga/MangaGetter.hpp"
 
 #include <optional>
 
@@ -23,25 +23,25 @@ public:
 	/// preview_info without a network call; nullopt when built from a URL alone.
 	explicit AniListMangaGetter(int media_id, std::optional<MangaInfo> preview = std::nullopt);
 
-	MangaGetterCompatibilities compatibilities() const noexcept override;
+	MangaGetterCapabilities capabilities() const noexcept override;
 
 	[[nodiscard]] std::optional<MangaInfo> preview_info() const noexcept override;
 
-	NetworkRequestTask<MangaInfo> info(RequestorContext context) const override;
+	NetworkRequestTask<MangaInfo> load_info(RequestContext context) const override;
 
 	/// The works AniList declares related to this one — including the anime adaptation,
 	/// which this parser cannot open and hands over as ids instead. @see RelatedWork
-	NetworkRequestTask<PageResults<RelatedWork>> related(
-	    RequestorContext context,
+	NetworkRequestTask<PageResults<RelatedWork>> load_related(
+	    RequestContext context,
 	    GetFilters filters) const override;
 
-	NetworkRequestTask<PageResults<MangaPage>> chapter_pages(
-	    RequestorContext context,
+	NetworkRequestTask<PageResults<MangaPage>> load_chapter_pages(
+	    RequestContext context,
 	    MangaChapterRef chapter,
 	    GetFilters filters,
 	    std::optional<MangaTranslationID> translation) const override;
 
-	[[nodiscard]] std::string canonical_url(RequestorContext context) const override;
+	[[nodiscard]] std::string canonical_url(RequestContext context) const override;
 
 	NetworkRequestTask<SerializedGetterData> serialize() const override;
 

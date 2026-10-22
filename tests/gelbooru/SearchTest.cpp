@@ -29,7 +29,7 @@ std::shared_ptr<parsertest::CannedClientMock> page_mock() {
 
 CORO_TEST_CASE("gelbooru search maps the DAPI envelope into container getters", "[gelbooru]") {
 	auto mock = page_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	GelbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cat_ears" }, GetFilters{});
@@ -64,7 +64,7 @@ CORO_TEST_CASE("gelbooru search maps the DAPI envelope into container getters", 
 
 CORO_TEST_CASE("gelbooru search builds the DAPI post-index request", "[gelbooru]") {
 	auto mock = page_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	GelbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cat_ears" }, GetFilters{});
@@ -86,7 +86,7 @@ CORO_TEST_CASE("gelbooru search builds the DAPI post-index request", "[gelbooru]
 
 CORO_TEST_CASE("gelbooru search folds a supported sort into a sort: metatag", "[gelbooru]") {
 	auto mock = page_mock();
-	RequestorContext context = context_over(mock);
+	RequestContext context = context_over(mock);
 
 	GetFilters filters;
 	filters.sort = SortOrder{ .key = std::string(sort_keys::popularity), .ascending = false };

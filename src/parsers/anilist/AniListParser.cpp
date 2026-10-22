@@ -3,7 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/anilist/AniListParser.hpp"
 #include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
@@ -29,8 +29,8 @@ GetterSuggestionResult AniListParser::suggest_getter(const ParsedUrl& url) const
 	           : GetterSuggestionResult{ .type = GetterSuggestionType::Unknown };
 }
 
-std::vector<CatalogScope> AniListParser::scope_descriptors() const {
-	return { CatalogScope{
+std::vector<CatalogInfo> AniListParser::scope_descriptors() const {
+	return { CatalogInfo{
 	    .id = "main",
 	    .name = info().name,
 	    .kinds = catalog_kinds::manga,
@@ -67,11 +67,11 @@ void AniListProfile::configure(ParserConfig& config) const {
 
 std::span<const std::string_view> AniListProfile::mirrors() const {
 	// The GraphQL host, consumed by the getters via get_api_base() ->
-	// RequestorContext::base_url, so a live catalog override can refresh it.
+	// RequestContext::base_url, so a live catalog override can refresh it.
 	return anilist::api_hosts();
 }
 
-std::unique_ptr<CatalogRootGetter> AniListParser::make_catalog_getter(CatalogScope scope) const {
+std::unique_ptr<CatalogRootGetter> AniListParser::make_catalog_getter(CatalogInfo scope) const {
 	return std::make_unique<AniListCatalogGetter>(std::move(scope));
 }
 

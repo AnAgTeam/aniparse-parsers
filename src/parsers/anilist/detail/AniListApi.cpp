@@ -5,7 +5,7 @@
  */
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
 #include "aniparse/json/Json.hpp"
-#include "aniparse/ClientContext.hpp"
+#include "aniparse/runtime/RequestContext.hpp"
 #include "aniparse/utility/HtmlText.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 
@@ -76,7 +76,7 @@ std::span<const std::string_view> api_hosts() {
 	return hosts;
 }
 
-std::string_view get_api_base(const RequestorContext& context) {
+std::string_view get_api_base(const RequestContext& context) {
 	return context.base_url(api_hosts());
 }
 
@@ -179,7 +179,7 @@ MangaInfo media_to_info(const boost::json::object& media) {
 	// genres (array of plain strings) and tags ({name}) both fold into tags.
 	//
 	// A genre carries its name as its ref: AniList filters genre_in BY NAME, so the
-	// name IS the search token — the same value search_support advertises as the
+	// name IS the search token — the same value load_search_capabilities advertises as the
 	// option's key. That is Tag::ref's contract, and it lets a genre off a manga drop
 	// straight back into a search.
 	//

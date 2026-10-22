@@ -21,7 +21,7 @@
  */
 namespace gelbooru_checks {
 
-inline coro::task<void> assert_suggest_shape(aniparse::RequestorContext context, std::string partial) {
+inline coro::task<void> assert_suggest_shape(aniparse::RequestContext context, std::string partial) {
 	using namespace aniparse;
 
 	parsers::GelbooruImagesGetter getter;

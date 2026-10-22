@@ -73,7 +73,7 @@ MangaInfo demo_preview(const DemoTitle& t) { return preview_of(t); }
 DemoMangaGetter::DemoMangaGetter(int id, std::optional<MangaInfo> preview)
     : id_(id), preview_(std::move(preview)) {}
 
-MangaGetterCompatibilities DemoMangaGetter::compatibilities() const noexcept {
+MangaGetterCapabilities DemoMangaGetter::capabilities() const noexcept {
 	return {};
 }
 
@@ -81,7 +81,7 @@ std::optional<MangaInfo> DemoMangaGetter::preview_info() const noexcept {
 	return preview_;
 }
 
-NetworkRequestTask<MangaInfo> DemoMangaGetter::info(RequestorContext /*context*/) const {
+NetworkRequestTask<MangaInfo> DemoMangaGetter::load_info(RequestContext /*context*/) const {
 	const DemoTitle* t = find_by_id(id_);
 	if (!t) {
 		co_return make_response_error(RequestErrorCode::NotFound, "demo title not found");
@@ -89,8 +89,8 @@ NetworkRequestTask<MangaInfo> DemoMangaGetter::info(RequestorContext /*context*/
 	co_return full_of(*t);
 }
 
-NetworkRequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::chapters_info(
-    RequestorContext /*context*/, GetFilters filters,
+NetworkRequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::load_chapters(
+    RequestContext /*context*/, GetFilters filters,
     std::optional<MangaTranslationID> /*translation*/) const {
 	PageResults<MangaChapterInfo> out;
 	const DemoTitle* t = find_by_id(id_);
@@ -113,8 +113,8 @@ NetworkRequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::chapters_info
 	co_return out;
 }
 
-NetworkRequestTask<PageResults<MangaPage>> DemoMangaGetter::chapter_pages(
-    RequestorContext /*context*/, MangaChapterRef /*chapter*/, GetFilters filters,
+NetworkRequestTask<PageResults<MangaPage>> DemoMangaGetter::load_chapter_pages(
+    RequestContext /*context*/, MangaChapterRef /*chapter*/, GetFilters filters,
     std::optional<MangaTranslationID> /*translation*/) const {
 	// Every chapter serves the one drawn chapter the demo carries.
 	PageResults<MangaPage> out;
@@ -131,8 +131,8 @@ NetworkRequestTask<PageResults<MangaPage>> DemoMangaGetter::chapter_pages(
 	co_return out;
 }
 
-NetworkRequestTask<PageResults<RelatedWork>> DemoMangaGetter::related(
-    RequestorContext /*context*/, GetFilters filters) const {
+NetworkRequestTask<PageResults<RelatedWork>> DemoMangaGetter::load_related(
+    RequestContext /*context*/, GetFilters filters) const {
 	PageResults<RelatedWork> out;
 	const DemoTitle* t = find_by_id(id_);
 	if (!t || filters.from > 0) {   // the whole (small) list is one page
@@ -158,7 +158,7 @@ NetworkRequestTask<PageResults<RelatedWork>> DemoMangaGetter::related(
 	co_return out;
 }
 
-std::string DemoMangaGetter::canonical_url(RequestorContext context) const {
+std::string DemoMangaGetter::canonical_url(RequestContext context) const {
 	return std::string(context.canonical_base_url("https://asagao.demo")) + "/manga/"
 	     + std::to_string(id_);
 }

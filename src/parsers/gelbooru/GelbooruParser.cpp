@@ -25,8 +25,8 @@ namespace {
 	    .api_hosts        = api_hosts,
 	    .media_referer    = "https://gelbooru.com/", // img host hotlink-protects media
 	    .engine           = &engine,
-	    .compatibilities  = compatibilities_flags::supports_images_search
-	                      | compatibilities_flags::adult_source,
+	    .capabilities  = capabilities_flags::supports_images_search
+	                      | capabilities_flags::adult_source,
 	    .auth             = engines::BooruStaticParamAuth{ .user_param = "user_id", .key_param = "api_key" },
 	};
 } // namespace

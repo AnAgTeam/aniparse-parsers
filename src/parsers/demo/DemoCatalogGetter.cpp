@@ -3,7 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/demo/DemoCatalogGetter.hpp"
 #include "aniparse/parsers/demo/DemoMangaGetter.hpp"
 #include "aniparse/parsers/demo/DemoData.hpp"
@@ -103,8 +103,8 @@ bool contains(std::string_view haystack, std::string_view needle) {
 
 } // namespace
 
-NetworkRequestTask<SearchCapabilities> DemoCatalogGetter::search_support_for(
-    RequestorContext /*context*/) const {
+NetworkRequestTask<SearchCapabilities> DemoCatalogGetter::load_search_capabilities_for(
+    RequestContext /*context*/) const {
 	const SortDescriptor both{ .ascending = true, .descending = true };
 	SupportedSorts sorts;
 	sorts.emplace(std::string(sort_keys::popularity), both);
@@ -142,27 +142,27 @@ NetworkRequestTask<SearchCapabilities> DemoCatalogGetter::search_support_for(
 	co_return SearchCapabilities{
 	    .supported_filters          = std::move(filters),
 	    .supported_sorts            = std::move(sorts),
-	    .compatibilities            = compatibilities_flags::supports_suggestions
-	                                | compatibilities_flags::supports_pagination_uniqueness,
+	    .capabilities            = capabilities_flags::supports_suggestions
+	                                | capabilities_flags::supports_pagination_uniqueness,
 	    .supported_suggestion_kinds = { std::string(search_keys::title),
 	                                    std::string(search_keys::tag),
 	                                    std::string(search_keys::character) },
 	};
 }
 
-CatalogLatestSupport DemoCatalogGetter::latest_support_for() const noexcept {
-	CatalogLatestSupport out;
+CatalogLatestCapabilities DemoCatalogGetter::latest_capabilities_for() const noexcept {
+	CatalogLatestCapabilities out;
 	const SortDescriptor both{ .ascending = true, .descending = true };
 	out.supported_sorts.emplace(std::string(sort_keys::popularity), both);
 	out.supported_sorts.emplace(std::string(sort_keys::rating), both);
 	out.supported_sorts.emplace(std::string(sort_keys::release_time), both);
 	out.supported_sorts.emplace(std::string(sort_keys::title), both);
-	out.compatibilities = compatibilities_flags::supports_pagination_uniqueness;
+	out.capabilities = capabilities_flags::supports_pagination_uniqueness;
 	return out;
 }
 
 NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::latest_items(
-    RequestorContext /*context*/, GetFilters filters) const {
+    RequestContext /*context*/, GetFilters filters) const {
 	std::vector<const DemoTitle*> items;
 	for (const auto& t : catalog()) {
 		items.push_back(&t);
@@ -171,7 +171,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::latest_items(
 }
 
 NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
-    RequestorContext /*context*/, SearchRequestQuery query, GetFilters filters) const {
+    RequestContext /*context*/, SearchRequestQuery query, GetFilters filters) const {
 	// Pull the structured filters we understand out of the query.
 	std::string title_needle = query.query;
 	if (auto it = query.filters.find(std::string(search_keys::title)); it != query.filters.end()) {
@@ -239,7 +239,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
 }
 
 NetworkRequestTask<std::vector<SearchSuggestion>> DemoCatalogGetter::suggest_items(
-    RequestorContext /*context*/, std::string partial,
+    RequestContext /*context*/, std::string partial,
     std::optional<std::string> kind) const {
 	const bool want_titles     = !kind || *kind == search_keys::title;
 	const bool want_tags       = !kind || *kind == search_keys::tag;
@@ -268,7 +268,7 @@ NetworkRequestTask<std::vector<SearchSuggestion>> DemoCatalogGetter::suggest_ite
 			}
 		}
 	}
-	// The open-vocabulary axis: its options exist only here, not in search_support.
+	// The open-vocabulary axis: its options exist only here, not in load_search_capabilities.
 	if (want_characters) {
 		for (const auto& name : all_characters()) {
 			if (contains(name, partial)) {

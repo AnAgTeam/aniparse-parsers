@@ -24,8 +24,8 @@ namespace {
 	    .api_hosts        = api_hosts,
 	    .media_referer    = std::nullopt, // CDN serves media to a bare GET
 	    .engine           = &engine,
-	    .compatibilities  = compatibilities_flags::supports_images_search
-	                      | compatibilities_flags::adult_source,
+	    .capabilities  = capabilities_flags::supports_images_search
+	                      | capabilities_flags::adult_source,
 	    .auth             = std::nullopt,
 	};
 } // namespace

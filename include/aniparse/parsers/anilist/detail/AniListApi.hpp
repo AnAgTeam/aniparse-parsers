@@ -4,8 +4,8 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/types/Headers.hpp"
-#include "aniparse/manga/Manga.hpp"
+#include "aniparse/net/Headers.hpp"
+#include "aniparse/manga/MangaGetter.hpp"
 
 #include <boost/json.hpp>
 
@@ -15,21 +15,21 @@
 #include <string_view>
 
 namespace aniparse {
-class RequestorContext;
+class RequestContext;
 }
 
 namespace aniparse::parsers::anilist {
 
 /// AniList's GraphQL host(s). A single official endpoint today, but declared as
 /// the parser's mirror set (@see ParserProfile::mirrors) and consumed through
-/// RequestorContext::base_url, so if the endpoint ever moves a live catalog
+/// RequestContext::base_url, so if the endpoint ever moves a live catalog
 /// override can point at the new host without shipping a new binary.
 std::span<const std::string_view> api_hosts();
 
 /// The GraphQL base URL to fetch from for this context: a live catalog override
 /// for this parser if present, else the built-in host at the selected alt-link
 /// index (clamped). Valid while @p context lives. @see api_hosts
-std::string_view get_api_base(const RequestorContext& context);
+std::string_view get_api_base(const RequestContext& context);
 
 /// The headers every GraphQL call needs: JSON content-type + accept, and a
 /// browser-ish User-Agent (AniList rejects an absent UA).

@@ -4,8 +4,8 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/catalog/content/Catalog.hpp"
-#include "aniparse/Parser.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
+#include "aniparse/source/Parser.hpp"
 
 namespace aniparse::parsers {
 
@@ -31,7 +31,7 @@ public:
 	/**
 	 * @copydoc Parser::scopes
 	 */
-	std::vector<CatalogScope> scope_descriptors() const override;
+	std::vector<CatalogInfo> scope_descriptors() const override;
 protected:
     /**
      * @copydoc Parser::make_profile
@@ -41,7 +41,7 @@ protected:
 	/**
 	 * @copydoc Parser::make_catalog_getter
 	 */
-	std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogScope scope) const override;
+	std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogInfo scope) const override;
 };
 
 } // namespace aniparse::parsers

@@ -3,7 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuCatalogGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuMangaGetter.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
@@ -133,7 +133,7 @@ namespace {
 	}
 
 	/// A /manga collection request with offset paging + sort applied.
-	GetRequest list_request(const RequestorContext& context, const GetFilters& filters,
+	GetRequest list_request(const RequestContext& context, const GetFilters& filters,
 	                        std::string_view default_sort) {
 		GetRequest request = { .url = fmt::format("{}/manga", kitsu::get_api_base(context)) };
 		const pageoff limit = clamp_limit(filters, max_page_limit, max_page_limit);
@@ -150,7 +150,7 @@ namespace {
 	}
 } // namespace
 
-NetworkRequestTask<SearchCapabilities> KitsuCatalogGetter::search_support_for(RequestorContext) const {
+NetworkRequestTask<SearchCapabilities> KitsuCatalogGetter::load_search_capabilities_for(RequestContext) const {
 	// Sorts are static. Categories are a large taxonomy (thousands of paged
 	// entries); enumerating them as filter options is deferred — a real impl
 	// would page + cache them (a source with an enumerable catalog would cache it).
@@ -170,16 +170,16 @@ NetworkRequestTask<SearchCapabilities> KitsuCatalogGetter::search_support_for(Re
 	};
 }
 
-CatalogLatestSupport KitsuCatalogGetter::latest_support_for() const noexcept {
-	return CatalogLatestSupport{};
+CatalogLatestCapabilities KitsuCatalogGetter::latest_capabilities_for() const noexcept {
+	return CatalogLatestCapabilities{};
 }
 
 NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
-    RequestorContext context, SearchRequestQuery query, GetFilters filters) const {
+    RequestContext context, SearchRequestQuery query, GetFilters filters) const {
 	// Reject an unsupported filter/sort up front with a typed error, rather than
-	// letting the API silently drop it. Kitsu's search_support is cheap (static
+	// letting the API silently drop it. Kitsu's load_search_capabilities is cheap (static
 	// sorts, no network), so this costs nothing extra.
-	auto support = co_await search_support(context);
+	auto support = co_await load_search_capabilities(context);
 	if (!support) {
 		co_return unexpected(std::move(support.error()));
 	}
@@ -239,7 +239,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 }
 
 NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
-    RequestorContext context, GetFilters filters) const {
+    RequestContext context, GetFilters filters) const {
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_response_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
@@ -255,7 +255,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
 }
 
 NetworkRequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(
-    RequestorContext, ParsedUrl url) const {
+    RequestContext, ParsedUrl url) const {
 	// The ref (slug or numeric id) is the last path segment; info() resolves it.
 	std::optional<std::string> ref = kitsu::extract_ref(url.path());
 	if (!ref) {

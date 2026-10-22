@@ -21,7 +21,7 @@ Read it top-down: `DemoParser` → `DemoCatalogGetter` → `DemoMangaGetter`.
 | `DemoMangaGetter` | One title: details, chapters, pages, related. | `MangaGetter` |
 
 A parser holds **no mutable state** and every method is `const` — one instance is
-registered once and used concurrently. Per-run state lives in the `RequestorContext`
+registered once and used concurrently. Per-run state lives in the `RequestContext`
 the caller passes in, never in a member. (The demo has nothing to store anyway.)
 
 ## 2. The parser — `DemoParser`
@@ -32,8 +32,8 @@ The provider declaration and selected-catalog factory:
 ParserInfo info() const override;               // display name + language (+ icon/banner)
 std::string identifier() const override;        // stable routing/config/serialize key: "Demo"
 void emplace_domains(EmplaceDomainsContext&) const;  // hosts it answers for
-std::vector<CatalogScope> scopes() const;
-std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogScope scope) const;
+std::vector<CatalogInfo> scopes() const;
+std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogInfo scope) const;
 ```
 
 `scopes()` describes the provider's catalogues. IDs are stable and unique inside
@@ -48,7 +48,7 @@ return {{
     .kinds = catalog_kinds::manga,
     .capabilities = {
         .reading = true,
-        .flags = compatibilities_flags::supports_suggestions,
+        .flags = capabilities_flags::supports_suggestions,
     },
 }};
 ```
@@ -66,8 +66,8 @@ examples retain their separate `images_getter()` API.
 ## 3. The root getter — `DemoCatalogGetter`
 
 The base supplies empty support declarations and NotImplemented defaults. Override
-its protected hooks (`search_items`, `latest_items`, `search_support_for`,
-`latest_support_for`, `suggest_items`, `parse_entry_url`, `restore_entry`) for the
+its protected hooks (`search_items`, `latest_items`, `load_search_capabilities_for`,
+`latest_capabilities_for`, `suggest_items`, `parse_entry_url`, `restore_entry`) for the
 operations the catalog provides. Consumers call the public facade methods.
 Implement restoration for every durable identity the item getters emit.
 
@@ -77,7 +77,7 @@ Implement restoration for every durable identity the item getters emit.
 end-of-listing signal (there is no "has more" flag). See `page_of()` in
 `DemoCatalogGetter.cpp`.
 
-**The search vocabulary.** `search_support()` returns a `SearchCapabilities`
+**The search vocabulary.** `load_search_capabilities()` returns a `SearchCapabilities`
 declaring the filters/sorts the source accepts; `search()` reads them back off the
 query. The demo shows every shape:
 
@@ -103,8 +103,8 @@ back into a getter. Keep accepting every form the parser has ever emitted.
 
 ## 4. The title getter — `DemoMangaGetter`
 
-Mandatory: `compatibilities()`, `info()`, `chapter_pages()`, `serialize()`. The demo
-also does `preview_info`, `chapters_info`, `related`.
+Mandatory: `capabilities()`, `info()`, `load_chapter_pages()`, `serialize()`. The demo
+also does `preview_info`, `load_chapters`, `related`.
 
 - **`info()`** builds a `MangaInfo` (a `MediaInfo common` plus author/artist/counts).
   See `full_of()` in `DemoMangaGetter.cpp` for how title, description
@@ -114,11 +114,11 @@ also does `preview_info`, `chapters_info`, `related`.
   "the source did not state it", never a sentinel.
 - **`preview_info()`** returns the light short-card the listing already handed the
   getter (`demo_preview()`), so a browse grid costs no extra request.
-- **Chapters round-trip by identity, not by number.** `chapters_info()` yields
+- **Chapters round-trip by identity, not by number.** `load_chapters()` yields
   `MangaChapterInfo`s whose opaque `id` is the handle; `MangaChapterInfo::ref()`
   packs it into a `MangaChapterRef` that the consumer passes straight into
-  `chapter_pages()`. The demo puts the chapter number in `id`.
-- **`chapter_pages()`** returns `MangaPage`s in reading order, each carrying an
+  `load_chapter_pages()`. The demo puts the chapter number in `id`.
+- **`load_chapter_pages()`** returns `MangaPage`s in reading order, each carrying an
   `Image{ .url }`.
 - **`serialize()`** encodes **identity only** (`std::to_string(id_)`), never fetched
   info — a restored getter refetches.
@@ -137,9 +137,9 @@ Never fold a `Cancelled` error into a degraded success — re-propagate it.
 
 ## 6. Images without a network — the asset-client seam
 
-Image bytes are fetched through `RequestorContext::request()`, i.e. the session's one
-`ClientContext`. A source whose bytes don't come from a plain GET hooks that seam. The
-demo emits `demo://covers/…` URLs and installs `DemoAssetClient` — a `ClientContext`
+Image bytes are fetched through `RequestContext::request()`, i.e. the session's one
+`HttpClient`. A source whose bytes don't come from a plain GET hooks that seam. The
+demo emits `demo://covers/…` URLs and installs `DemoAssetClient` — a `HttpClient`
 decorator that intercepts exactly those URLs (serving embedded bytes) and **tail-returns
 every other request to the real transport untouched**, so cancellation and timing of
 real traffic are unchanged. The session wraps its client once, in the facade's

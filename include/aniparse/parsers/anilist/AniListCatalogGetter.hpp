@@ -4,8 +4,8 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/catalog/content/Catalog.hpp"
-#include "aniparse/manga/Manga.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
+#include "aniparse/manga/MangaGetter.hpp"
 
 namespace aniparse::parsers {
 
@@ -19,20 +19,20 @@ public:
 protected:
 
 	/**
-	 * @copydoc aniparse::CatalogRootGetter::search_support_for
+	 * @copydoc aniparse::CatalogRootGetter::load_search_capabilities_for
 	 */
-	NetworkRequestTask<SearchCapabilities> search_support_for(RequestorContext context) const override;
+	NetworkRequestTask<SearchCapabilities> load_search_capabilities_for(RequestContext context) const override;
 
 	/**
-	 * @copydoc aniparse::CatalogRootGetter::latest_support_for
+	 * @copydoc aniparse::CatalogRootGetter::latest_capabilities_for
 	 */
-	CatalogLatestSupport latest_support_for() const noexcept override;
+	CatalogLatestCapabilities latest_capabilities_for() const noexcept override;
 
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::search_items
 	 */
 	NetworkRequestTask<PageResults<CatalogEntry>> search_items(
-	    RequestorContext context,
+	    RequestContext context,
 	    SearchRequestQuery query,
 	    GetFilters filters) const override;
 
@@ -40,14 +40,14 @@ protected:
 	 * @copydoc aniparse::CatalogRootGetter::latest_items
 	 */
 	NetworkRequestTask<PageResults<CatalogEntry>> latest_items(
-	    RequestorContext context,
+	    RequestContext context,
 	    GetFilters filters) const override;
 
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::parse_entry_url
 	 */
 	NetworkRequestTask<CatalogEntry> parse_entry_url(
-	    RequestorContext context,
+	    RequestContext context,
 	    ParsedUrl url) const override;
 
 	/**

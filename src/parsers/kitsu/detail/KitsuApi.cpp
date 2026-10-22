@@ -5,7 +5,7 @@
  */
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
 #include "aniparse/json/Json.hpp"
-#include "aniparse/ClientContext.hpp"
+#include "aniparse/runtime/RequestContext.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 
 #include <boost/json.hpp>
@@ -109,7 +109,7 @@ std::span<const std::string_view> api_hosts() {
 	return hosts;
 }
 
-std::string_view get_api_base(const RequestorContext& context) {
+std::string_view get_api_base(const RequestContext& context) {
 	return context.base_url(api_hosts());
 }
 

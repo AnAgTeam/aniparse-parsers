@@ -3,7 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuParser.hpp"
 #include "aniparse/parsers/kitsu/KitsuCatalogGetter.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
@@ -28,8 +28,8 @@ GetterSuggestionResult KitsuParser::suggest_getter(const ParsedUrl& url) const {
 	           : GetterSuggestionResult{ .type = GetterSuggestionType::Unknown };
 }
 
-std::vector<CatalogScope> KitsuParser::scope_descriptors() const {
-	return { CatalogScope{
+std::vector<CatalogInfo> KitsuParser::scope_descriptors() const {
+	return { CatalogInfo{
 	    .id = "main",
 	    .name = info().name,
 	    .kinds = catalog_kinds::manga,
@@ -65,11 +65,11 @@ void KitsuProfile::configure(ParserConfig& config) const {
 
 std::span<const std::string_view> KitsuProfile::mirrors() const {
 	// The JSON:API host(s), consumed by the getters via get_api_base() ->
-	// RequestorContext::base_url, so a live catalog override can refresh them.
+	// RequestContext::base_url, so a live catalog override can refresh them.
 	return kitsu::api_hosts();
 }
 
-std::unique_ptr<CatalogRootGetter> KitsuParser::make_catalog_getter(CatalogScope scope) const {
+std::unique_ptr<CatalogRootGetter> KitsuParser::make_catalog_getter(CatalogInfo scope) const {
 	return std::make_unique<KitsuCatalogGetter>(std::move(scope));
 }
 

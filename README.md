@@ -22,7 +22,7 @@ base `NotImplemented`: it is not a gap, it is the honest shape of a metadata sou
 Between them they exercise the library across two very different API styles — a GraphQL endpoint
 (single POST, query + variables) and a JSON:API service (offset pagination, `?include=` sideloading)
 — using the same `Parser` / `CatalogRootGetter` / `MangaGetter` model, `Parser::make_config`, and the
-typed `RequestorContext::request_json` GET/POST helpers.
+typed `RequestContext::request_json` GET/POST helpers.
 
 ## Build
 
@@ -49,14 +49,14 @@ of URLs against the real APIs.
 ## Use
 
 ```cpp
-#include <aniparse/net/Client.hpp>
-#include <aniparse/ParserStore.hpp>
+#include <aniparse/net/backends/curl/CurlHttpClient.hpp>
+#include <aniparse/source/ParserStore.hpp>
 #include <aniparse/parsers/DefaultParsers.hpp>
 
 aniparse::ParserStore store;
 aniparse::parsers::emplace_default_parsers(store);   // registers AniList + Kitsu
 
-// ... drive them through RequestorContext, exactly like the demo in examples/example.cpp
+// ... drive them through RequestContext, exactly like the demo in examples/example.cpp
 ```
 
 Or register a single parser directly:
