@@ -2,6 +2,8 @@
  * Copyright (C) 2026 Toilettrauma
  */
 #include "CoroTest.hpp"
+#include "aniparse/parsers/anilist/detail/AniListApi.hpp"
+#include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
 #include "support/ParserTest.hpp"
 #include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/DefaultParsers.hpp"
@@ -41,7 +43,7 @@ CORO_TEST_CASE("Kitsu native catalog preserves preview pagination and stored ide
     REQUIRE(preview);
     CHECK(preview->title == "Fixture title");
     REQUIRE(preview->previews.size() == 1);
-    CHECK(preview->previews.front().url == "https://example.org/card.jpg");
+    CHECK(preview->previews.front().variants.front().url == "https://example.org/card.jpg");
     auto data = co_await entry.manga->serialize();
     REQUIRE(data);
     auto restored = co_await root->from_serialized(*data, MediaKind::Manga);
@@ -182,4 +184,74 @@ TEST_CASE("Image source URLs route without a legacy content-type hint", "[routin
         CHECK(route->parser->make_images_getter() != nullptr);
     }
     CHECK_FALSE(store.route_url("https://danbooru.donmai.us/not-a-post"));
+}
+
+TEST_CASE("Title forms and cover sizes survive public source mapping", "[media-model]") {
+    SECTION("AniList groups cover sizes and retains native names and synonyms") {
+        const auto media = boost::json::parse(R"({
+            "id":123, "title":{"english":"Display","romaji":"Romaji","native":"日本語"},
+            "synonyms":["Alias","Alias","Display","Romaji","",null],
+            "coverImage":{"extraLarge":"https://example.org/full.jpg",
+                          "large":"https://example.org/full.jpg",
+                          "medium":"https://example.org/small.jpg"}
+        })").as_object();
+        auto info = parsers::anilist::media_to_info(media);
+        CHECK(info.common.title == "Display");
+        CHECK(info.common.canonical_title == "Romaji");
+        REQUIRE(info.common.alternative_titles.size() == 2);
+        CHECK(info.common.alternative_titles[0].title == "日本語");
+        CHECK(info.common.alternative_titles[0].label == "native");
+        CHECK(info.common.alternative_titles[1].title == "Alias");
+        CHECK_FALSE(info.common.alternative_titles[1].label);
+        REQUIRE(info.common.previews.size() == 1);
+        const auto& variants = info.common.previews.front().variants;
+        REQUIRE(variants.size() == 2);
+        CHECK(variants[0].url == "https://example.org/full.jpg");
+        CHECK(variants[1].url == "https://example.org/small.jpg");
+        CHECK_FALSE(variants[0].size);
+    }
+    SECTION("Kitsu preserves labels, abbreviations and reported dimensions") {
+        const auto resource = boost::json::parse(R"({
+            "id":"38", "attributes":{
+                "canonicalTitle":"Display",
+                "titles":{"en":"Display","en_jp":"Romaji","ja_jp":"日本語"},
+                "abbreviatedTitles":["Short","Short","Display"],
+                "posterImage":{
+                    "original":"https://example.org/full.jpg",
+                    "large":"https://example.org/large.jpg", "medium":null,
+                    "tiny":"https://example.org/tiny.jpg",
+                    "meta":{"dimensions":{
+                        "original":{"width":1200,"height":1800},
+                        "large":{"width":600,"height":900},
+                        "tiny":{"width":0,"height":90}
+                    }}
+                }
+            }
+        })").as_object();
+        auto info = parsers::kitsu::media_to_preview(resource);
+        CHECK(info.common.canonical_title == "Romaji");
+        REQUIRE(info.common.alternative_titles.size() == 2);
+        CHECK(info.common.alternative_titles[0].title == "日本語");
+        CHECK(info.common.alternative_titles[0].label == "ja_jp");
+        CHECK(info.common.alternative_titles[1].title == "Short");
+        CHECK(info.common.alternative_titles[1].label == "Abbreviation");
+        REQUIRE(info.common.previews.size() == 1);
+        const auto& variants = info.common.previews.front().variants;
+        REQUIRE(variants.size() == 3);
+        REQUIRE(variants[0].size);
+        CHECK(variants[0].size->width == 1200);
+        REQUIRE(variants[1].size);
+        CHECK(variants[1].size->height == 900);
+        CHECK_FALSE(variants[2].size);
+    }
+    SECTION("Missing metadata leaves both lists empty") {
+        auto info = parsers::anilist::media_to_preview({});
+        CHECK_FALSE(info.common.canonical_title);
+        CHECK(info.common.alternative_titles.empty());
+        CHECK(info.common.previews.empty());
+        auto aliases = parsers::anilist::media_to_preview(
+            boost::json::parse(R"({"synonyms":["Alias"]})").as_object());
+        REQUIRE(aliases.common.alternative_titles.size() == 1);
+        CHECK(aliases.common.alternative_titles.front().title == "Alias");
+    }
 }

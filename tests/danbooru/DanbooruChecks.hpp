@@ -49,7 +49,7 @@ inline coro::task<void> assert_search_shape(aniparse::RequestContext context, st
 		auto media_page = co_await page->results.front().item->items(context, GetFilters{});
 		REQUIRE(media_page.has_value());
 		for (const auto& page_item : media_page->results) {
-			CHECK(page_item.item.image.url.starts_with("http"));
+			CHECK(page_item.item.image.variants.front().url.starts_with("http"));
 		}
 	}
 }

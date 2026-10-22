@@ -53,18 +53,49 @@ namespace {
 		}
 	}
 
-	/// native title as original_title when it is present and differs from the
-	/// chosen display title (so we don't echo the same string twice).
-	void set_original_title(MangaInfo& info, const boost::json::object& media) {
-		const boost::json::object* title = aniparse::json::object_field(media, "title");
-		if (!title) {
-			return;
+	void set_titles(MangaInfo& info, const boost::json::object& media) {
+		const auto* titles = aniparse::json::object_field(media, "title");
+		std::string canonical = aniparse::json::str(titles, "romaji");
+		if (canonical.empty()) {
+			canonical = aniparse::json::str(titles, "native");
 		}
-		if (std::string native = aniparse::json::str(*title, "native");
-		    !native.empty() && native != info.common.title) {
-			info.common.original_title = std::move(native);
+		if (!canonical.empty()) {
+			info.common.canonical_title = std::move(canonical);
+		}
+		for (const auto key : { "romaji", "english", "native" }) {
+			info.common.add_alternative_title(aniparse::json::str(titles, key), key);
+		}
+		if (const auto* synonyms = aniparse::json::array_field(media, "synonyms")) {
+			for (const auto& value : *synonyms) {
+				if (const auto* name = value.if_string()) {
+					info.common.add_alternative_title(std::string(*name));
+				}
+			}
 		}
 	}
+
+	void set_cover(MangaInfo& info, const boost::json::object& media, std::string_view preferred_size) {
+		const auto* cover = aniparse::json::object_field(media, "coverImage");
+		if (!cover) {
+			return;
+		}
+		Image image;
+		for (const std::string_view key : { preferred_size, std::string_view("extraLarge"),
+		                                  std::string_view("large"), std::string_view("medium") }) {
+			std::string url = aniparse::json::str(*cover, key);
+			if (url.empty() || std::ranges::any_of(image.variants, [&](const ImageVariant& value) {
+				return value.url == url;
+			})) {
+				continue;
+			}
+			// AniList supplies size labels, not exact pixel dimensions.
+			image.variants.push_back({ .url = std::move(url) });
+		}
+		if (!image.variants.empty()) {
+			info.common.previews.push_back(std::move(image));
+		}
+	}
+
 } // namespace
 
 std::span<const std::string_view> api_hosts() {
@@ -140,17 +171,9 @@ MangaInfo media_to_preview(const boost::json::object& media) {
 		info.id = std::to_string(id);
 	}
 	info.common.title = display_title(media);
-	set_original_title(info, media);
+	set_titles(info, media);
 	set_external_ids(info, media);
-	if (const boost::json::object* cover = aniparse::json::object_field(media, "coverImage")) {
-		std::string url = aniparse::json::str(*cover, "large");
-		if (url.empty()) {
-			url = aniparse::json::str(*cover, "extraLarge");
-		}
-		if (!url.empty()) {
-			info.common.previews.push_back(Image{ .url = std::move(url) });
-		}
-	}
+	set_cover(info, media, "large");
 	return info;
 }
 
@@ -162,23 +185,14 @@ MangaInfo media_to_info(const boost::json::object& media) {
 		info.id = std::to_string(id);
 	}
 	info.common.title = display_title(media);
-	set_original_title(info, media);
+	set_titles(info, media);
 	set_external_ids(info, media);
 
 	if (const std::string description = json::str(media, "description"); !description.empty()) {
 		info.common.description = text::from_html(description);
 	}
 
-	// coverImage.extraLarge, falling back to large.
-	if (const boost::json::object* cover = json::object_field(media, "coverImage")) {
-		std::string url = json::str(*cover, "extraLarge");
-		if (url.empty()) {
-			url = json::str(*cover, "large");
-		}
-		if (!url.empty()) {
-			info.common.previews.push_back(Image{ .url = std::move(url) });
-		}
-	}
+	set_cover(info, media, "extraLarge");
 
 	// genres (array of plain strings) and tags ({name}) both fold into tags.
 	//

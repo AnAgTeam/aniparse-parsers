@@ -66,10 +66,10 @@ TEST_CASE("gelbooru media leaf carries the Referer; video derives kind and poste
 	auto still = gelbooru::post_to_item(posts->at(0).as_object(), "https://gelbooru.com/");
 	REQUIRE(still.has_value());
 	CHECK(still->kind == ImageItemKind::Still);
-	CHECK(still->image.url == "https://img4.gelbooru.com/images/ab/cd/abcd0001.png");
+	CHECK(still->image.variants.front().url == "https://img4.gelbooru.com/images/ab/cd/abcd0001.png");
 	CHECK(still->image.headers.get("Referer") == "https://gelbooru.com/"); // hotlink protection
-	REQUIRE(still->image.size.has_value());
-	CHECK(still->image.size->width == 1200);
+	REQUIRE(still->image.variants.front().size.has_value());
+	CHECK(still->image.variants.front().size->width == 1200);
 	CHECK_FALSE(still->poster.has_value());
 
 	// The Referer is site data, not baked into the mapping: with no referer, none is
@@ -83,7 +83,7 @@ TEST_CASE("gelbooru media leaf carries the Referer; video derives kind and poste
 	CHECK(video->kind == ImageItemKind::Video); // .webm
 	// sample_url is empty, so the preview stands in as the poster.
 	REQUIRE(video->poster.has_value());
-	CHECK(video->poster->url == "https://img4.gelbooru.com/thumbnails/ef/01/thumbnail_ef010002.jpg");
+	CHECK(video->poster->variants.front().url == "https://img4.gelbooru.com/thumbnails/ef/01/thumbnail_ef010002.jpg");
 	CHECK(video->poster->headers.get("Referer") == "https://gelbooru.com/");
 }
 

@@ -42,7 +42,7 @@ struct DemoTitle {
 	int                       id;              ///< Stable numeric id (routing/serialize key).
 	std::string               slug;            ///< URL slug.
 	std::string               title;           ///< Display title.
-	std::string               original_title;  ///< Original-language title; empty when none.
+	std::string               canonical_title;  ///< Common cross-source title; empty when none.
 	std::string               description;     ///< Plain-text blurb.
 	double                    rating;          ///< 0-10 score; 0 = unrated.
 	int                       year;            ///< Release year; 0 = unknown.

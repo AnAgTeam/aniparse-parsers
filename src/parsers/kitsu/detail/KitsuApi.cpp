@@ -11,6 +11,7 @@
 #include <boost/json.hpp>
 
 #include <array>
+#include <limits>
 
 namespace aniparse::parsers::kitsu {
 
@@ -75,20 +76,37 @@ namespace {
 		return ExternalId{ .ns = std::string(ns), .kind = MediaKind::Manga, .id = id };
 	}
 
-	/// posterImage.original (else large) -> a single preview image.
 	void set_poster(MangaInfo& info, const boost::json::object& attributes) {
-		const boost::json::object* poster = aniparse::json::object_field(attributes, "posterImage");
+		const auto* poster = aniparse::json::object_field(attributes, "posterImage");
 		if (!poster) {
 			return;
 		}
-		std::string url = aniparse::json::str(*poster, "original");
-		if (url.empty()) {
-			url = aniparse::json::str(*poster, "large");
+		const auto* dimensions = aniparse::json::object_field(
+			aniparse::json::object_field(*poster, "meta"), "dimensions");
+		Image image;
+		for (const auto key : { "original", "large", "medium", "small", "tiny" }) {
+			std::string url = aniparse::json::str(*poster, key);
+			if (url.empty() || std::ranges::any_of(image.variants, [&](const ImageVariant& value) {
+				return value.url == url;
+			})) {
+				continue;
+			}
+			ImageVariant variant{ .url = std::move(url) };
+			if (const auto* size = aniparse::json::object_field(dimensions, key)) {
+				const auto width = aniparse::json::integer(*size, "width");
+				const auto height = aniparse::json::integer(*size, "height");
+				if (width > 0 && height > 0 && width <= std::numeric_limits<int>::max()
+				    && height <= std::numeric_limits<int>::max()) {
+					variant.size = ImageResolution{ static_cast<int>(width), static_cast<int>(height) };
+				}
+			}
+			image.variants.push_back(std::move(variant));
 		}
-		if (!url.empty()) {
-			info.common.previews.push_back(Image{ .url = std::move(url) });
+		if (!image.variants.empty()) {
+			info.common.previews.push_back(std::move(image));
 		}
 	}
+
 } // namespace
 
 std::span<const std::string_view> api_hosts() {
@@ -140,10 +158,29 @@ MangaInfo media_to_preview(const boost::json::object& resource) {
 		return info;
 	}
 	info.common.title = display_title(*attributes);
-	if (const boost::json::object* titles = aniparse::json::object_field(*attributes, "titles")) {
-		if (std::string native = aniparse::json::str(*titles, "ja_jp");
-		    !native.empty() && native != info.common.title) {
-			info.common.original_title = std::move(native);
+	const auto* titles = aniparse::json::object_field(*attributes, "titles");
+	std::string canonical = aniparse::json::str(titles, "en_jp");
+	if (canonical.empty()) {
+		canonical = aniparse::json::str(*attributes, "canonicalTitle");
+	}
+	if (canonical.empty()) {
+		canonical = aniparse::json::str(titles, "ja_jp");
+	}
+	if (!canonical.empty()) {
+		info.common.canonical_title = std::move(canonical);
+	}
+	if (titles) {
+		for (const auto& entry : *titles) {
+			if (const auto* name = entry.value().if_string()) {
+				info.common.add_alternative_title(std::string(*name), std::string(entry.key()));
+			}
+		}
+	}
+	if (const auto* names = aniparse::json::array_field(*attributes, "abbreviatedTitles")) {
+		for (const auto& value : *names) {
+			if (const auto* name = value.if_string()) {
+				info.common.add_alternative_title(std::string(*name), "Abbreviation");
+			}
 		}
 	}
 	set_poster(info, *attributes);

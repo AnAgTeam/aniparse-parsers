@@ -70,10 +70,10 @@ TEST_CASE("still post maps its single media leaf", "[danbooru]") {
 
 	REQUIRE(item.has_value());
 	CHECK(item->kind == ImageItemKind::Still);
-	CHECK(item->image.url == "https://cdn.example-booru.test/data/still_5000001.png");
-	REQUIRE(item->image.size.has_value());
-	CHECK(item->image.size->width == 1200);
-	CHECK(item->image.size->height == 1600);
+	CHECK(item->image.variants.front().url == "https://cdn.example-booru.test/data/still_5000001.png");
+	REQUIRE(item->image.variants.front().size.has_value());
+	CHECK(item->image.variants.front().size->width == 1200);
+	CHECK(item->image.variants.front().size->height == 1600);
 	// A still needs no poster and cdn.donmai.us serves a bare GET (no Referer).
 	CHECK_FALSE(item->poster.has_value());
 	CHECK(item->image.headers.empty());
@@ -86,7 +86,7 @@ TEST_CASE("webm post is Video with a poster", "[danbooru]") {
 	REQUIRE(item.has_value());
 	CHECK(item->kind == ImageItemKind::Video);
 	REQUIRE(item->poster.has_value());
-	CHECK(item->poster->url == "https://cdn.example-booru.test/data/preview/clip_5000002.jpg");
+	CHECK(item->poster->variants.front().url == "https://cdn.example-booru.test/data/preview/clip_5000002.jpg");
 }
 
 TEST_CASE("ugoira swaps the zip for a playable sample variant", "[danbooru]") {
@@ -96,7 +96,7 @@ TEST_CASE("ugoira swaps the zip for a playable sample variant", "[danbooru]") {
 	REQUIRE(item.has_value());
 	// zip alone derives to Animated; the sample-variant swap upgrades it to Video.
 	CHECK(item->kind == ImageItemKind::Video);
-	CHECK(item->image.url == "https://cdn.example-booru.test/data/sample/ugoira_5000003.webm");
+	CHECK(item->image.variants.front().url == "https://cdn.example-booru.test/data/sample/ugoira_5000003.webm");
 }
 
 TEST_CASE("banned post yields metadata but no media leaf", "[danbooru]") {

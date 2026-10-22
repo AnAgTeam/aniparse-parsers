@@ -23,8 +23,9 @@ namespace {
     id
     idMal
     title { romaji english native }
+    synonyms
     description(asHtml: true)
-    coverImage { extraLarge large }
+    coverImage { extraLarge large medium }
     averageScore
     genres
     tags { name }
@@ -50,7 +51,8 @@ namespace {
           idMal
           type
           title { romaji english native }
-          coverImage { extraLarge large }
+    synonyms
+          coverImage { extraLarge large medium }
         }
       }
     }

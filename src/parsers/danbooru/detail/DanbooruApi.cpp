@@ -135,7 +135,7 @@ ImageContainerInfo post_to_container_info(const boost::json::object& post) {
 	}
 
 	if (std::string preview = json::str(post, "preview_file_url"); !preview.empty()) {
-		info.common.previews.push_back(Image{ .url = std::move(preview) });
+		info.common.previews.push_back(Image{ .variants = { ImageVariant{ .url = std::move(preview) } }});
 	}
 
 	// Opaque change marker: the post's last-updated stamp. Compared only for
@@ -175,19 +175,19 @@ std::optional<ImageItem> post_to_item(const boost::json::object& post) {
 	}
 
 	ImageItem item;
-	item.image.url = std::move(file_url);
+	item.image.variants.push_back(ImageVariant{ .url = std::move(file_url) });
 	item.kind = kind;
 
 	int width  = static_cast<int>(json::integer(post, "image_width"));
 	int height = static_cast<int>(json::integer(post, "image_height"));
 	if (width > 0 && height > 0) {
-		item.image.size = ImageResolution{ .width = width, .height = height };
+		item.image.variants.front().size = ImageResolution{ .width = width, .height = height };
 	}
 
 	// A thumbnail distinct from the media, useful as a poster for non-stills.
 	if (kind != ImageItemKind::Still) {
 		if (std::string preview = json::str(post, "preview_file_url"); !preview.empty()) {
-			item.poster = Image{ .url = std::move(preview) };
+			item.poster = Image{ .variants = { ImageVariant{ .url = std::move(preview) } }};
 		}
 	}
 

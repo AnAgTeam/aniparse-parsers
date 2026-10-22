@@ -39,11 +39,11 @@ static std::string error_line(const RequestError& error) {
 
 static void print_info(const MangaInfo& info) {
 	std::println("  Title:    {}", info.common.title);
-	std::println("  Original: {}", info.common.original_title.value_or("-"));
+	std::println("  Canonical: {}", info.common.canonical_title.value_or("-"));
 	std::println("  Status:   {}", info.common.status.name.empty() ? "-" : info.common.status.name);
 	std::println("  Rating:   {}", info.common.rating ? std::to_string(info.common.rating->score()) : "-");
 	std::println("  Tags:     {}", info.common.tags.size());
-	std::println("  Cover:    {}", info.common.previews.empty() ? "-" : info.common.previews.front().url);
+	std::println("  Cover:    {}", info.common.previews.empty() ? "-" : info.common.previews.front().variants.front().url);
 	const std::string& description = info.common.description.text;
 	std::println("  Summary:  {}", description.substr(0, std::min<std::size_t>(description.size(), 100)));
 }
@@ -87,10 +87,10 @@ static coro::task<void> showcase_images(ParserStore& store, std::shared_ptr<cons
 		if (auto items = co_await found->results.front().item->items(context, { .from = 0 })) {
 			for (const auto& page_item : items->results) {
 				const ImageItem& media = page_item.item;
-				std::string size = media.image.size
-				    ? fmt::format("{}x{}", media.image.size->width, media.image.size->height)
+				std::string size = media.image.variants.front().size
+				    ? fmt::format("{}x{}", media.image.variants.front().size->width, media.image.variants.front().size->height)
 				    : "?";
-				std::println("   [{}] {} ({})", kind_name(media.kind), media.image.url, size);
+				std::println("   [{}] {} ({})", kind_name(media.kind), media.image.variants.front().url, size);
 			}
 		} else {
 			std::println("  items failed: {}", error_line(items.error()));
@@ -155,7 +155,7 @@ static coro::task<void> showcase_gelbooru(ParserStore& store, std::shared_ptr<co
 		if (auto items = co_await found->results.front().item->items(context, { .from = 0 })) {
 			for (const auto& page_item : items->results) {
 				const ImageItem& media = page_item.item;
-				std::println("   [{}] {}", kind_name(media.kind), media.image.url);
+				std::println("   [{}] {}", kind_name(media.kind), media.image.variants.front().url);
 			}
 		}
 	}
@@ -188,7 +188,7 @@ static coro::task<void> showcase(ParserStore& store, std::shared_ptr<const Runti
 	for (const auto& item : found->results) {
 		// preview_info() is the free, synchronous accessor — no context, no request.
 		if (auto preview = item.item.manga->preview_info()) {
-			std::println("   - {} / {}", preview->common.title, preview->common.original_title.value_or("-"));
+			std::println("   - {} / {}", preview->common.title, preview->common.canonical_title.value_or("-"));
 		}
 	}
 	if (!found->results.empty()) {

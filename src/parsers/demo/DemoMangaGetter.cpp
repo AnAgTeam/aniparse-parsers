@@ -30,7 +30,7 @@ void fill_common(MangaInfo& info, const DemoTitle& t) {
 	}
 	info.common.release_time = year_date(t.year);
 	if (!t.cover_key.empty()) {
-		info.common.previews.push_back(Image{ .url = asset_url(t.cover_key) });
+		info.common.previews.push_back(Image{ .variants = { ImageVariant{ .url = asset_url(t.cover_key) } }});
 	}
 	for (const auto& tag : t.tags) {
 		info.common.tags.push_back(Tag{ .name = tag, .ref = tag });
@@ -48,8 +48,8 @@ MangaInfo preview_of(const DemoTitle& t) {
 MangaInfo full_of(const DemoTitle& t) {
 	MangaInfo info;
 	fill_common(info, t);
-	if (!t.original_title.empty() && t.original_title != t.title) {
-		info.common.original_title = t.original_title;
+	if (!t.canonical_title.empty()) {
+		info.common.canonical_title = t.canonical_title;
 	}
 	info.common.description = AttributedText{ .text = t.description };
 	info.common.status      = AiredStatus{
@@ -124,7 +124,7 @@ RequestTask<PageResults<MangaPage>> DemoMangaGetter::load_chapter_pages(
 			break;
 		}
 		MangaPage page;
-		page.image = Image{ .url = asset_url(keys[static_cast<std::size_t>(i)]) };
+		page.image = Image{ .variants = { ImageVariant{ .url = asset_url(keys[static_cast<std::size_t>(i)]) } }};
 		out.append(filters.from, std::move(page));
 	}
 	out.total_count = keys.size();
@@ -148,7 +148,7 @@ RequestTask<PageResults<RelatedWork>> DemoMangaGetter::load_related(
 			if (other.title == r.title) {
 				work.handle = SerializedGetterData{ .url = std::to_string(other.id) };
 				if (!other.cover_key.empty()) {
-					work.previews.push_back(Image{ .url = asset_url(other.cover_key) });
+					work.previews.push_back(Image{ .variants = { ImageVariant{ .url = asset_url(other.cover_key) } }});
 				}
 				break;
 			}

@@ -111,7 +111,7 @@ ImageContainerInfo post_to_container_info(const boost::json::object& post,
 	}
 
 	if (std::string preview = json::str(post, "preview_url"); !preview.empty()) {
-		info.common.previews.push_back(Image{ .url = std::move(preview), .headers = referer_headers(media_referer) });
+		info.common.previews.push_back(Image{ .variants = { ImageVariant{ .url = std::move(preview) } }, .headers = referer_headers(media_referer) });
 	}
 
 	// "change" is a unix timestamp used only as an opaque equality marker.
@@ -139,14 +139,14 @@ std::optional<ImageItem> post_to_item(const boost::json::object& post,
 
 	ImageItem item;
 	item.kind = derive_kind(file_ext_of(file_url));
-	item.image.url = std::move(file_url);
+	item.image.variants.push_back(ImageVariant{ .url = std::move(file_url) });
 	// Media fetches carry the site's Referer (hotlink protection), when it has one.
 	item.image.headers = referer_headers(media_referer);
 
 	int width  = static_cast<int>(json::integer(post, "width"));
 	int height = static_cast<int>(json::integer(post, "height"));
 	if (width > 0 && height > 0) {
-		item.image.size = ImageResolution{ .width = width, .height = height };
+		item.image.variants.front().size = ImageResolution{ .width = width, .height = height };
 	}
 
 	// A non-still gets its same-hash preview/sample as a poster.
@@ -156,7 +156,7 @@ std::optional<ImageItem> post_to_item(const boost::json::object& post,
 			poster = json::str(post, "preview_url");
 		}
 		if (!poster.empty()) {
-			item.poster = Image{ .url = std::move(poster), .headers = referer_headers(media_referer) };
+			item.poster = Image{ .variants = { ImageVariant{ .url = std::move(poster) } }, .headers = referer_headers(media_referer) };
 		}
 	}
 

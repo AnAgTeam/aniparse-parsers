@@ -38,7 +38,8 @@ namespace {
       id
       idMal
       title { romaji english native }
-      coverImage { large }
+    synonyms
+      coverImage { extraLarge large medium }
     }
   }
 })";

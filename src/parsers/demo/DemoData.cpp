@@ -44,7 +44,7 @@ DemoTitle mk(int id, const char* slug, const char* title, const char* original,
 	    .id             = id,
 	    .slug           = slug,
 	    .title          = title,
-	    .original_title = original,
+	    .canonical_title = original,
 	    .description    = description,
 	    .rating         = rating,
 	    .year           = year,
@@ -66,7 +66,7 @@ const std::vector<DemoTitle> catalog_titles = [] {
 	    .id             = 1,
 	    .slug           = "fox-lantern",
 	    .title          = "Лисий фонарь",
-	    .original_title = "狐火の提灯",
+	    .canonical_title = "狐火の提灯",
 	    .description    =
 	        "У старого моста на окраине города по ночам зажигается фонарь, которого "
 	        "нет на картах. Тех, кто идёт на его свет, наутро не находят. Юки берётся "
@@ -90,7 +90,7 @@ const std::vector<DemoTitle> catalog_titles = [] {
 	    .id             = 2,
 	    .slug           = "midnight-tram",
 	    .title          = "Полночный трамвай",
-	    .original_title = "夜行電車",
+	    .canonical_title = "夜行電車",
 	    .description    =
 	        "Последний трамвай отходит в 0:00 и едет по маршруту, которого нет в "
 	        "расписании. В вагоне — те, кому есть что оставить в этом городе.",
@@ -110,7 +110,7 @@ const std::vector<DemoTitle> catalog_titles = [] {
 	    .id             = 3,
 	    .slug           = "ink-snow",
 	    .title          = "Тушь и снег",
-	    .original_title = "墨と雪",
+	    .canonical_title = "墨と雪",
 	    .description    =
 	        "Молодая художница уезжает в горную деревню, где снег не тает даже летом, "
 	        "а каждая нарисованная тушью картина сбывается — не так, как задумано.",
@@ -130,7 +130,7 @@ const std::vector<DemoTitle> catalog_titles = [] {
 	    .id             = 4,
 	    .slug           = "red-umbrella",
 	    .title          = "Квартал красных зонтов",
-	    .original_title = "紅傘の街",
+	    .canonical_title = "紅傘の街",
 	    .description    =
 	        "В квартале, где всегда идёт дождь, зонт цвета крови передаётся из рук в "
 	        "руки — и каждый новый владелец платит за укрытие свою цену.",
