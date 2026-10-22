@@ -29,15 +29,15 @@ namespace {
 
 /// A client that cancels every request, and counts how many it was asked to make.
 struct CancellingClientMock : HttpClient {
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredGetRequest) override {
+	RequestTask<HttpResponse> do_request(ConfiguredGetRequest) override {
 		++requests;
 		co_return cancelled();
 	}
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostRequest) override {
+	RequestTask<HttpResponse> do_request(ConfiguredPostRequest) override {
 		++requests;
 		co_return cancelled();
 	}
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest) override {
+	RequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest) override {
 		++requests;
 		co_return cancelled();
 	}
@@ -46,7 +46,7 @@ struct CancellingClientMock : HttpClient {
 		return std::make_shared<parsertest::DummyCookieJar>();
 	}
 
-	static Response<HttpResponse> cancelled() {
+	static Result<HttpResponse> cancelled() {
 		return make_response_error(RequestErrorCode::Cancelled, "cancelled");
 	}
 

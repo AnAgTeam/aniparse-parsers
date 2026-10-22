@@ -83,7 +83,7 @@ std::optional<MangaInfo> AniListMangaGetter::preview_info() const noexcept {
 	return preview_;
 }
 
-NetworkRequestTask<MangaInfo> AniListMangaGetter::load_info(RequestContext context) const {
+RequestTask<MangaInfo> AniListMangaGetter::load_info(RequestContext context) const {
 	boost::json::object variables;
 	variables["id"] = media_id_;
 
@@ -108,7 +108,7 @@ NetworkRequestTask<MangaInfo> AniListMangaGetter::load_info(RequestContext conte
 	co_return anilist::media_to_info(*media);
 }
 
-NetworkRequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
+RequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
     RequestContext context, GetFilters filters) const {
 	boost::json::object variables;
 	variables["id"] = media_id_;
@@ -190,7 +190,7 @@ NetworkRequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
 	co_return works;
 }
 
-NetworkRequestTask<PageResults<MangaPage>> AniListMangaGetter::load_chapter_pages(
+RequestTask<PageResults<MangaPage>> AniListMangaGetter::load_chapter_pages(
     RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
 	// AniList is a metadata source: it catalogs manga but hosts no chapter images.
 	co_return make_response_error(RequestErrorCode::NotImplemented,
@@ -202,7 +202,7 @@ std::string AniListMangaGetter::canonical_url(RequestContext context) const {
 	     + std::to_string(media_id_);
 }
 
-NetworkRequestTask<SerializedGetterData> AniListMangaGetter::serialize() const {
+RequestTask<SerializedGetterData> AniListMangaGetter::serialize() const {
 	// Identity is the numeric media id; the preview is a search-time cache, not
 	// identity, so a restored getter fetches info() on preview_info instead.
 	co_return SerializedGetterData{

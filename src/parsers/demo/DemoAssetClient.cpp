@@ -16,7 +16,7 @@ namespace {
 
 /// A coroutine that answers one demo:// request from the embedded bytes. Only
 /// demo URLs reach it; real traffic never enters a coroutine here (see below).
-NetworkRequestTask<HttpResponse> serve_asset(std::string url) {
+RequestTask<HttpResponse> serve_asset(std::string url) {
 	const std::string_view key = std::string_view(url).substr(scheme.size());
 	if (auto bytes = asset_bytes(key)) {
 		HttpResponse response;
@@ -37,18 +37,18 @@ class DemoAssetClient final : public HttpClient {
 public:
 	explicit DemoAssetClient(std::shared_ptr<HttpClient> inner) : inner_(std::move(inner)) {}
 
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredGetRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredGetRequest request) override {
 		if (std::string_view(request.request.url).starts_with(scheme)) {
 			return serve_asset(request.request.url);
 		}
 		return inner_->do_request(std::move(request));
 	}
 
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredPostRequest request) override {
 		return inner_->do_request(std::move(request));
 	}
 
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest request) override {
 		return inner_->do_request(std::move(request));
 	}
 

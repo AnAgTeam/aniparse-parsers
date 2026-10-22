@@ -53,18 +53,18 @@ struct DummyLogger : Logger {
 /// one it received, so a test can assert both the mapped result and the request the
 /// getter built (its URL, params and cookies).
 struct CannedClientMock : HttpClient {
-	explicit CannedClientMock(Response<HttpResponse> response)
+	explicit CannedClientMock(Result<HttpResponse> response)
 		: response(std::move(response)) {}
 
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredGetRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredGetRequest request) override {
 		this->request = std::move(request);
 		co_return response;
 	}
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredPostRequest request) override {
 		this->request = std::move(request);
 		co_return response;
 	}
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest request) override {
 		this->request = std::move(request);
 		co_return response;
 	}
@@ -75,7 +75,7 @@ struct CannedClientMock : HttpClient {
 	             ConfiguredGetRequest,
 	             ConfiguredPostRequest,
 	             ConfiguredPostMultipartRequest> request;
-	Response<HttpResponse> response;
+	Result<HttpResponse> response;
 };
 
 /// A client mock that replays @p body with @p status for every request.
@@ -101,13 +101,13 @@ struct RoutedClientMock : HttpClient {
 	                          long status = 200)
 		: routes(std::move(routes)), status(status) {}
 
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredGetRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredGetRequest request) override {
 		co_return answer(request.request.url);
 	}
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredPostRequest request) override {
 		co_return answer(request.request.url);
 	}
-	NetworkRequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest request) override {
+	RequestTask<HttpResponse> do_request(ConfiguredPostMultipartRequest request) override {
 		co_return answer(request.request.url);
 	}
 	void apply_client_config(HttpClientConfig) override {}

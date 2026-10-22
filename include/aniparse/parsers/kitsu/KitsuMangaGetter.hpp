@@ -30,9 +30,9 @@ public:
 
 	[[nodiscard]] std::optional<MangaInfo> preview_info() const noexcept override;
 
-	NetworkRequestTask<MangaInfo> load_info(RequestContext context) const override;
+	RequestTask<MangaInfo> load_info(RequestContext context) const override;
 
-	NetworkRequestTask<PageResults<MangaPage>> load_chapter_pages(
+	RequestTask<PageResults<MangaPage>> load_chapter_pages(
 	    RequestContext context,
 	    MangaChapterRef chapter,
 	    GetFilters filters,
@@ -40,7 +40,7 @@ public:
 
 	[[nodiscard]] std::string canonical_url(RequestContext context) const override;
 
-	NetworkRequestTask<SerializedGetterData> serialize() const override;
+	RequestTask<SerializedGetterData> serialize() const override;
 
 private:
 	std::string ref_;

@@ -27,15 +27,15 @@ public:
 
 	[[nodiscard]] std::optional<MangaInfo> preview_info() const noexcept override;
 
-	NetworkRequestTask<MangaInfo> load_info(RequestContext context) const override;
+	RequestTask<MangaInfo> load_info(RequestContext context) const override;
 
 	/// The works AniList declares related to this one — including the anime adaptation,
 	/// which this parser cannot open and hands over as ids instead. @see RelatedWork
-	NetworkRequestTask<PageResults<RelatedWork>> load_related(
+	RequestTask<PageResults<RelatedWork>> load_related(
 	    RequestContext context,
 	    GetFilters filters) const override;
 
-	NetworkRequestTask<PageResults<MangaPage>> load_chapter_pages(
+	RequestTask<PageResults<MangaPage>> load_chapter_pages(
 	    RequestContext context,
 	    MangaChapterRef chapter,
 	    GetFilters filters,
@@ -43,7 +43,7 @@ public:
 
 	[[nodiscard]] std::string canonical_url(RequestContext context) const override;
 
-	NetworkRequestTask<SerializedGetterData> serialize() const override;
+	RequestTask<SerializedGetterData> serialize() const override;
 
 private:
 	int media_id_;

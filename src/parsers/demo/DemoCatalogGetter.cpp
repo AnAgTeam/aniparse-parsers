@@ -103,7 +103,7 @@ bool contains(std::string_view haystack, std::string_view needle) {
 
 } // namespace
 
-NetworkRequestTask<SearchCapabilities> DemoCatalogGetter::load_search_capabilities_for(
+RequestTask<SearchCapabilities> DemoCatalogGetter::load_search_capabilities_for(
     RequestContext /*context*/) const {
 	const SortDescriptor both{ .ascending = true, .descending = true };
 	SupportedSorts sorts;
@@ -161,7 +161,7 @@ CatalogLatestCapabilities DemoCatalogGetter::latest_capabilities_for() const noe
 	return out;
 }
 
-NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::latest_items(
+RequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::latest_items(
     RequestContext /*context*/, GetFilters filters) const {
 	std::vector<const DemoTitle*> items;
 	for (const auto& t : catalog()) {
@@ -170,7 +170,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::latest_items(
 	co_return page_of(std::move(items), filters);
 }
 
-NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
+RequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
     RequestContext /*context*/, SearchRequestQuery query, GetFilters filters) const {
 	// Pull the structured filters we understand out of the query.
 	std::string title_needle = query.query;
@@ -238,7 +238,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
 	co_return page_of(std::move(items), filters);
 }
 
-NetworkRequestTask<std::vector<SearchSuggestion>> DemoCatalogGetter::suggest_items(
+RequestTask<std::vector<SearchSuggestion>> DemoCatalogGetter::suggest_items(
     RequestContext /*context*/, std::string partial,
     std::optional<std::string> kind) const {
 	const bool want_titles     = !kind || *kind == search_keys::title;
@@ -283,7 +283,7 @@ NetworkRequestTask<std::vector<SearchSuggestion>> DemoCatalogGetter::suggest_ite
 	co_return out;
 }
 
-NetworkRequestTask<CatalogEntry> DemoCatalogGetter::restore_entry(
+RequestTask<CatalogEntry> DemoCatalogGetter::restore_entry(
     SerializedGetterData data, MediaKind /*kind*/) const {
 	int id = 0;
 	const auto* first = data.url.data();

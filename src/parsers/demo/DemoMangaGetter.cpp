@@ -81,7 +81,7 @@ std::optional<MangaInfo> DemoMangaGetter::preview_info() const noexcept {
 	return preview_;
 }
 
-NetworkRequestTask<MangaInfo> DemoMangaGetter::load_info(RequestContext /*context*/) const {
+RequestTask<MangaInfo> DemoMangaGetter::load_info(RequestContext /*context*/) const {
 	const DemoTitle* t = find_by_id(id_);
 	if (!t) {
 		co_return make_response_error(RequestErrorCode::NotFound, "demo title not found");
@@ -89,7 +89,7 @@ NetworkRequestTask<MangaInfo> DemoMangaGetter::load_info(RequestContext /*contex
 	co_return full_of(*t);
 }
 
-NetworkRequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::load_chapters(
+RequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::load_chapters(
     RequestContext /*context*/, GetFilters filters,
     std::optional<MangaTranslationID> /*translation*/) const {
 	PageResults<MangaChapterInfo> out;
@@ -113,7 +113,7 @@ NetworkRequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::load_chapters
 	co_return out;
 }
 
-NetworkRequestTask<PageResults<MangaPage>> DemoMangaGetter::load_chapter_pages(
+RequestTask<PageResults<MangaPage>> DemoMangaGetter::load_chapter_pages(
     RequestContext /*context*/, MangaChapterRef /*chapter*/, GetFilters filters,
     std::optional<MangaTranslationID> /*translation*/) const {
 	// Every chapter serves the one drawn chapter the demo carries.
@@ -131,7 +131,7 @@ NetworkRequestTask<PageResults<MangaPage>> DemoMangaGetter::load_chapter_pages(
 	co_return out;
 }
 
-NetworkRequestTask<PageResults<RelatedWork>> DemoMangaGetter::load_related(
+RequestTask<PageResults<RelatedWork>> DemoMangaGetter::load_related(
     RequestContext /*context*/, GetFilters filters) const {
 	PageResults<RelatedWork> out;
 	const DemoTitle* t = find_by_id(id_);
@@ -163,7 +163,7 @@ std::string DemoMangaGetter::canonical_url(RequestContext context) const {
 	     + std::to_string(id_);
 }
 
-NetworkRequestTask<SerializedGetterData> DemoMangaGetter::serialize() const {
+RequestTask<SerializedGetterData> DemoMangaGetter::serialize() const {
 	co_return SerializedGetterData{ .url = std::to_string(id_) };
 }
 

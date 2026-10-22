@@ -150,7 +150,7 @@ namespace {
 	}
 } // namespace
 
-NetworkRequestTask<SearchCapabilities> KitsuCatalogGetter::load_search_capabilities_for(RequestContext) const {
+RequestTask<SearchCapabilities> KitsuCatalogGetter::load_search_capabilities_for(RequestContext) const {
 	// Sorts are static. Categories are a large taxonomy (thousands of paged
 	// entries); enumerating them as filter options is deferred — a real impl
 	// would page + cache them (a source with an enumerable catalog would cache it).
@@ -174,7 +174,7 @@ CatalogLatestCapabilities KitsuCatalogGetter::latest_capabilities_for() const no
 	return CatalogLatestCapabilities{};
 }
 
-NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
+RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
     RequestContext context, SearchRequestQuery query, GetFilters filters) const {
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. Kitsu's load_search_capabilities is cheap (static
@@ -238,7 +238,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 	co_return build_manga_page(*json_result, filters);
 }
 
-NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
+RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
     RequestContext context, GetFilters filters) const {
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_response_error(RequestErrorCode::InvalidArguments,
@@ -254,7 +254,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
 	co_return build_manga_page(*json_result, filters);
 }
 
-NetworkRequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(
+RequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(
     RequestContext, ParsedUrl url) const {
 	// The ref (slug or numeric id) is the last path segment; info() resolves it.
 	std::optional<std::string> ref = kitsu::extract_ref(url.path());
@@ -265,7 +265,7 @@ NetworkRequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(
 	co_return std::make_unique<KitsuMangaGetter>(std::move(*ref));
 }
 
-NetworkRequestTask<CatalogEntry> KitsuCatalogGetter::restore_entry(
+RequestTask<CatalogEntry> KitsuCatalogGetter::restore_entry(
     SerializedGetterData data, MediaKind /*kind*/) const {
 	// Inverse of KitsuMangaGetter::serialize(): the ref rides in url.
 	if (data.url.empty()) {

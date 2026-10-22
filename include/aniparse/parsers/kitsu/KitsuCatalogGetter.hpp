@@ -21,7 +21,7 @@ protected:
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::load_search_capabilities_for
 	 */
-	NetworkRequestTask<SearchCapabilities> load_search_capabilities_for(RequestContext context) const override;
+	RequestTask<SearchCapabilities> load_search_capabilities_for(RequestContext context) const override;
 
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::latest_capabilities_for
@@ -31,7 +31,7 @@ protected:
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::search_items
 	 */
-	NetworkRequestTask<PageResults<CatalogEntry>> search_items(
+	RequestTask<PageResults<CatalogEntry>> search_items(
 	    RequestContext context,
 	    SearchRequestQuery query,
 	    GetFilters filters) const override;
@@ -39,21 +39,21 @@ protected:
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::latest_items
 	 */
-	NetworkRequestTask<PageResults<CatalogEntry>> latest_items(
+	RequestTask<PageResults<CatalogEntry>> latest_items(
 	    RequestContext context,
 	    GetFilters filters) const override;
 
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::parse_entry_url
 	 */
-	NetworkRequestTask<CatalogEntry> parse_entry_url(
+	RequestTask<CatalogEntry> parse_entry_url(
 	    RequestContext context,
 	    ParsedUrl url) const override;
 
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::restore_entry
 	 */
-	NetworkRequestTask<CatalogEntry> restore_entry(
+	RequestTask<CatalogEntry> restore_entry(
 	    SerializedGetterData data, MediaKind kind) const override;
 };
 

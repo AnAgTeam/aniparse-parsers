@@ -28,26 +28,26 @@ public:
 	MangaGetterCapabilities capabilities() const noexcept override;
 	std::optional<MangaInfo> preview_info() const noexcept override;
 
-	NetworkRequestTask<MangaInfo> load_info(RequestContext context) const override;
+	RequestTask<MangaInfo> load_info(RequestContext context) const override;
 
-	NetworkRequestTask<PageResults<MangaChapterInfo>> load_chapters(
+	RequestTask<PageResults<MangaChapterInfo>> load_chapters(
 	    RequestContext context,
 	    GetFilters filters,
 	    std::optional<MangaTranslationID> translation = std::nullopt) const override;
 
-	NetworkRequestTask<PageResults<MangaPage>> load_chapter_pages(
+	RequestTask<PageResults<MangaPage>> load_chapter_pages(
 	    RequestContext context,
 	    MangaChapterRef chapter,
 	    GetFilters filters,
 	    std::optional<MangaTranslationID> translation = std::nullopt) const override;
 
-	NetworkRequestTask<PageResults<RelatedWork>> load_related(
+	RequestTask<PageResults<RelatedWork>> load_related(
 	    RequestContext context,
 	    GetFilters filters) const override;
 
 	[[nodiscard]] std::string canonical_url(RequestContext context) const override;
 
-	NetworkRequestTask<SerializedGetterData> serialize() const override;
+	RequestTask<SerializedGetterData> serialize() const override;
 
 private:
 	int                      id_;

@@ -28,7 +28,7 @@ std::optional<MangaInfo> KitsuMangaGetter::preview_info() const noexcept {
 	return preview_;
 }
 
-NetworkRequestTask<MangaInfo> KitsuMangaGetter::load_info(RequestContext context) const {
+RequestTask<MangaInfo> KitsuMangaGetter::load_info(RequestContext context) const {
 	// A numeric ref addresses the resource directly (/manga/{id}); a slug is
 	// resolved through the collection filter (/manga?filter[slug]=). Categories and
 	// mappings are sideloaded, so tags and this item's ids on other sites come back
@@ -65,7 +65,7 @@ NetworkRequestTask<MangaInfo> KitsuMangaGetter::load_info(RequestContext context
 	co_return kitsu::media_to_info(*resource, included);
 }
 
-NetworkRequestTask<PageResults<MangaPage>> KitsuMangaGetter::load_chapter_pages(
+RequestTask<PageResults<MangaPage>> KitsuMangaGetter::load_chapter_pages(
     RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
 	// Kitsu is a metadata source: it catalogs manga but hosts no chapter images.
 	co_return make_response_error(RequestErrorCode::NotImplemented,
@@ -76,7 +76,7 @@ std::string KitsuMangaGetter::canonical_url(RequestContext context) const {
 	return std::string(context.canonical_base_url("https://kitsu.app")) + "/manga/" + ref_;
 }
 
-NetworkRequestTask<SerializedGetterData> KitsuMangaGetter::serialize() const {
+RequestTask<SerializedGetterData> KitsuMangaGetter::serialize() const {
 	// Identity is the id/slug ref; the preview is a search-time cache, not
 	// identity, so a restored getter fetches info() on preview_info instead.
 	co_return SerializedGetterData{

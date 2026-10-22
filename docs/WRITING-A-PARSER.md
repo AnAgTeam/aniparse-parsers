@@ -125,7 +125,7 @@ also does `preview_info`, `load_chapters`, `related`.
 
 ## 5. Returning values and errors
 
-Every getter returns `NetworkRequestTask<T>` (an awaitable `expected<T, RequestError>`):
+Every getter returns `RequestTask<T>` (an awaitable `expected<T, RequestError>`):
 
 ```cpp
 co_return value;                                              // success (implicitly wrapped)

@@ -158,7 +158,7 @@ namespace {
 	}
 } // namespace
 
-NetworkRequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_for(RequestContext context) const {
+RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_for(RequestContext context) const {
 	// Genres come from the live GenreCollection; sorts are static. (Caching the
 	// fetched option catalog would spare the per-call fetch.)
 	SupportedSearchFilters filters;
@@ -217,7 +217,7 @@ CatalogLatestCapabilities AniListCatalogGetter::latest_capabilities_for() const 
 	return CatalogLatestCapabilities{};
 }
 
-NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
+RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
     RequestContext context, SearchRequestQuery query, GetFilters filters) const {
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. (load_search_capabilities fetches the genre catalog;
@@ -284,7 +284,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items
 	co_return build_media_page(anilist::graphql_data(*json_result), filters);
 }
 
-NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
+RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
     RequestContext context, GetFilters filters) const {
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_response_error(RequestErrorCode::InvalidArguments,
@@ -310,7 +310,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items
 	co_return build_media_page(anilist::graphql_data(*json_result), filters);
 }
 
-NetworkRequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(
+RequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(
     RequestContext, ParsedUrl url) const {
 	// The media id is the numeric segment of the URL path; the getter needs only
 	// that, so no network call is required here.
@@ -322,7 +322,7 @@ NetworkRequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(
 	co_return std::make_unique<AniListMangaGetter>(*id);
 }
 
-NetworkRequestTask<CatalogEntry> AniListCatalogGetter::restore_entry(
+RequestTask<CatalogEntry> AniListCatalogGetter::restore_entry(
     SerializedGetterData data, MediaKind /*kind*/) const {
 	// Inverse of AniListMangaGetter::serialize(): the media id rides in url.
 	int id = 0;
