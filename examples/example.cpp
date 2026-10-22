@@ -58,15 +58,15 @@ static std::string_view kind_name(ImageItemKind kind) {
 }
 
 // Search an image source by tags and show the top posts + the first post's media.
-static coro::task<void> showcase_images(ParserStore& store, RequestContext base,
+static coro::task<void> showcase_images(ParserStore& store, std::shared_ptr<const RuntimeServices> services,
                                         std::string key, std::string tags) {
 	auto parser = store.find_by_key(key);
 	if (!parser) {
 		std::println("[{}] not registered", key);
 		co_return;
 	}
-	RequestContext context = base.new_with_config(parser->profile("main")->make_config());
-	auto root = parser->images_getter();
+	RequestContext context = parser->make_profile("main")->make_context(services);
+	auto root = parser->make_images_getter();
 
 	std::println("== {} : tags '{}' ==", key, tags);
 	SearchRequestQuery search_query;
@@ -102,14 +102,14 @@ static coro::task<void> showcase_images(ParserStore& store, RequestContext base,
 // Gelbooru's DAPI is credentialed: a live search needs a user-supplied api_key +
 // user_id (GELBOORU_USER_ID / GELBOORU_API_KEY in the environment). Autocomplete is
 // the one credential-free surface, so it always runs; search only when a key is set.
-static coro::task<void> showcase_gelbooru(ParserStore& store, RequestContext base) {
+static coro::task<void> showcase_gelbooru(ParserStore& store, std::shared_ptr<const RuntimeServices> services) {
 	auto parser = store.find_by_key("Gelbooru");
 	if (!parser) {
 		std::println("[Gelbooru] not registered");
 		co_return;
 	}
-	RequestContext context = base.new_with_config(parser->profile("main")->make_config());
-	auto root = parser->images_getter();
+	RequestContext context = parser->make_profile("main")->make_context(services);
+	auto root = parser->make_images_getter();
 
 	std::println("== Gelbooru ==");
 
@@ -130,13 +130,13 @@ static coro::task<void> showcase_gelbooru(ParserStore& store, RequestContext bas
 	}
 
 	// Fold the credentials into the config; every request then carries them.
-	auto authed = co_await parser->profile("main")->authenticate(
+	auto authed = co_await parser->make_profile("main")->authenticate(
 	    context, AuthenticationUserPassword{ .username = user_id, .password = api_key });
 	if (!authed) {
 		std::println("  auth failed: {}\n", error_line(authed.error()));
 		co_return;
 	}
-	context = context.new_with_config(std::make_shared<ParserConfig>(**authed));
+	context = context.new_with_config(*authed);
 
 	SearchRequestQuery query;
 	query.query = "cirno rating:general";
@@ -163,7 +163,7 @@ static coro::task<void> showcase_gelbooru(ParserStore& store, RequestContext bas
 }
 
 // Search a single source by key and show the top result's full details.
-static coro::task<void> showcase(ParserStore& store, RequestContext base,
+static coro::task<void> showcase(ParserStore& store, std::shared_ptr<const RuntimeServices> services,
                                  std::string key, std::string query) {
 	auto parser = store.find_by_key(key);
 	if (!parser) {
@@ -172,8 +172,8 @@ static coro::task<void> showcase(ParserStore& store, RequestContext base,
 	}
 	// Ready a context for this source: its config carries the parser id + the
 	// per-source request headers (see ParserProfile::make_config).
-	RequestContext context = base.new_with_config(parser->profile("main")->make_config());
-	auto root = parser->catalog_getter("main");
+	RequestContext context = parser->make_profile("main")->make_context(services);
+	auto root = parser->make_catalog_getter("main");
 
 	std::println("== {} : search '{}' ==", key, query);
 	SearchRequestQuery search_query;
@@ -211,15 +211,15 @@ static coro::task<void> showcase(ParserStore& store, RequestContext base,
 // Deliberately discriminating: were the filter silently dropped, the query would
 // degenerate into the default popularity page — an obviously different title, not a
 // plausible near-miss.
-static coro::task<void> showcase_identity(ParserStore& store, RequestContext base,
+static coro::task<void> showcase_identity(ParserStore& store, std::shared_ptr<const RuntimeServices> services,
                                           std::string mal_id) {
 	auto parser = store.find_by_key("AniList");
 	if (!parser) {
 		std::println("[AniList] not registered");
 		co_return;
 	}
-	RequestContext context = base.new_with_config(parser->profile("main")->make_config());
-	auto root = parser->catalog_getter("main");
+	RequestContext context = parser->make_profile("main")->make_context(services);
+	auto root = parser->make_catalog_getter("main");
 
 	std::println("== AniList : lookup by MyAnimeList manga id {} ==", mal_id);
 	SearchRequestQuery query;
@@ -248,20 +248,20 @@ static coro::task<void> showcase_identity(ParserStore& store, RequestContext bas
 }
 
 // Route a URL to its parser and fetch info, no source key needed up front.
-static coro::task<void> route_and_show(ParserStore& store, RequestContext base, std::string url) {
+static coro::task<void> route_and_show(ParserStore& store, std::shared_ptr<const RuntimeServices> services, std::string url) {
 	std::println("== route '{}' ==", url);
 	auto route = store.route_url(url);
 	if (!route) {
 		std::println("  no parser claims this URL\n");
 		co_return;
 	}
-	RequestContext context = base.new_with_config(route->parser->profile("main")->make_config());
+	RequestContext context = route->parser->make_profile("main")->make_context(services);
 	std::println("  routed to '{}'", route->parser->info().name);
-	if (!route->scope_id) {
+	if (!route->catalog_id) {
 		std::println("  no catalog scope selected");
 		co_return;
 	}
-	auto root = route->parser->catalog_getter(*route->scope_id);
+	auto root = route->parser->make_catalog_getter(*route->catalog_id);
 	if (!root) co_return;
 	auto getter = co_await root->parse_url(context, std::move(route->url));
 	if (!getter) {
@@ -281,7 +281,8 @@ static coro::task<void> route_and_show(ParserStore& store, RequestContext base, 
 }
 
 coro::task<void> demo() {
-	RequestContext context(std::make_shared<CurlHttpClient>(), nullptr, nullptr);
+	auto context = std::make_shared<RuntimeServices>();
+	context->client = std::make_shared<CurlHttpClient>();
 
 	ParserStore store;
 	parsers::emplace_default_parsers(store);

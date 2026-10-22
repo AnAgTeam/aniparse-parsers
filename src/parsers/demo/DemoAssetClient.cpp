@@ -24,7 +24,7 @@ RequestTask<HttpResponse> serve_asset(std::string url) {
 		response.body.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
 		co_return response;
 	}
-	co_return make_response_error(RequestErrorCode::NotFound,
+	co_return make_request_error(RequestErrorCode::NotFound,
 	                              "demo asset not found: " + std::string(key));
 }
 

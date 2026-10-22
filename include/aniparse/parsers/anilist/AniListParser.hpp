@@ -23,25 +23,25 @@ public:
 	ParserInfo info() const override;
 	std::string identifier() const override;
 	/**
-	 * @copydoc aniparse::Parser::suggest_getter
+	 * @copydoc aniparse::Parser::suggest_catalog
 	 */
-	GetterSuggestionResult suggest_getter(const ParsedUrl& url) const override;
-	void emplace_domains(EmplaceDomainsContext& context) const override;
+	std::optional<std::string> suggest_catalog(const ParsedUrl& url) const override;
+	void emplace_domains(EmplaceDomainsSink& sink) const override;
 
 	/**
-	 * @copydoc Parser::scopes
+	 * @copydoc Parser::catalogs
 	 */
-	std::vector<CatalogInfo> scope_descriptors() const override;
+	std::vector<CatalogInfo> catalog_descriptors() const override;
 protected:
     /**
-     * @copydoc Parser::make_profile
+     * @copydoc Parser::make_profile_impl
      */
-    std::unique_ptr<ParserProfile> make_profile(ProfileInfo info) const override;
+    std::unique_ptr<ParserProfile> make_profile_impl(ProfileInfo info) const override;
 
 	/**
-	 * @copydoc Parser::make_catalog_getter
+	 * @copydoc Parser::make_catalog_getter_impl
 	 */
-	std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogInfo scope) const override;
+	std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo catalog) const override;
 };
 
 } // namespace aniparse::parsers

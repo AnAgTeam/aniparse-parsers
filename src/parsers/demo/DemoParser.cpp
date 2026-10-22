@@ -20,7 +20,7 @@ std::string DemoParser::identifier() const {
 	return "Demo";
 }
 
-std::vector<CatalogInfo> DemoParser::scope_descriptors() const {
+std::vector<CatalogInfo> DemoParser::catalog_descriptors() const {
 	return { CatalogInfo{
 	    .id = "main",
 	    .name = info().name,
@@ -33,18 +33,18 @@ std::vector<CatalogInfo> DemoParser::scope_descriptors() const {
 	} };
 }
 
-void DemoParser::emplace_domains(EmplaceDomainsContext& context) const {
-	context.add_domain("asagao.demo");
+void DemoParser::emplace_domains(EmplaceDomainsSink& sink) const {
+	sink.add_domain("asagao.demo");
 }
 
-GetterSuggestionResult DemoParser::suggest_getter(const ParsedUrl& /*url*/) const {
+std::optional<std::string> DemoParser::suggest_catalog(const ParsedUrl& /*url*/) const {
 	// Every URL under the demo domain addresses a manga — it is the only category
 	// this source has.
-	return GetterSuggestionResult{ .type = GetterSuggestionType::Manga, .scope_id = "main" };
+	return std::optional<std::string>{"main"};
 }
 
-std::unique_ptr<CatalogRootGetter> DemoParser::make_catalog_getter(CatalogInfo scope) const {
-	return std::make_unique<DemoCatalogGetter>(std::move(scope));
+std::unique_ptr<CatalogRootGetter> DemoParser::make_catalog_getter_impl(CatalogInfo catalog) const {
+	return std::make_unique<DemoCatalogGetter>(std::move(catalog));
 }
 
 } // namespace aniparse::parsers::demo

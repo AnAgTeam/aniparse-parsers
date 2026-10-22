@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#pragma once
 #include "catch_amalgamated.hpp"
 
 #include <coro/task.hpp>

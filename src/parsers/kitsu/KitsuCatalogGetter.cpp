@@ -184,7 +184,7 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 		co_return unexpected(std::move(support.error()));
 	}
 	if (auto errors = validate_query(*support, query, filters); !errors.empty()) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
 	}
 
@@ -195,7 +195,7 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 	for (const std::string_view key : { search_keys::kitsu_id, search_keys::mal_id, search_keys::anilist_id }) {
 		std::optional<std::string> ids = selected_ids(query.filters, key);
 		if (!ids) {
-			co_return make_response_error(RequestErrorCode::InvalidArguments,
+			co_return make_request_error(RequestErrorCode::InvalidArguments,
 			                              fmt::format("{} accepts numeric ids only", key));
 		}
 		if (ids->empty()) {
@@ -241,7 +241,7 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
     RequestContext context, GetFilters filters) const {
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
 	}
 
@@ -259,7 +259,7 @@ RequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(
 	// The ref (slug or numeric id) is the last path segment; info() resolves it.
 	std::optional<std::string> ref = kitsu::extract_ref(url.path());
 	if (!ref) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "URL carries no Kitsu manga ref");
 	}
 	co_return std::make_unique<KitsuMangaGetter>(std::move(*ref));
@@ -269,7 +269,7 @@ RequestTask<CatalogEntry> KitsuCatalogGetter::restore_entry(
     SerializedGetterData data, MediaKind /*kind*/) const {
 	// Inverse of KitsuMangaGetter::serialize(): the ref rides in url.
 	if (data.url.empty()) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "serialized Kitsu getter carries no ref");
 	}
 	co_return std::make_unique<KitsuMangaGetter>(std::move(data.url));

@@ -136,7 +136,9 @@ std::string display_title(const boost::json::object& media) {
 
 MangaInfo media_to_preview(const boost::json::object& media) {
 	MangaInfo info;
-	info.id    = static_cast<MangaID>(aniparse::json::integer(media, "id"));
+	if (const auto id = aniparse::json::integer(media, "id"); id > 0) {
+		info.id = std::to_string(id);
+	}
 	info.common.title = display_title(media);
 	set_original_title(info, media);
 	set_external_ids(info, media);
@@ -156,7 +158,9 @@ MangaInfo media_to_info(const boost::json::object& media) {
 	namespace json = aniparse::json;
 
 	MangaInfo info;
-	info.id    = static_cast<MangaID>(json::integer(media, "id"));
+	if (const auto id = json::integer(media, "id"); id > 0) {
+		info.id = std::to_string(id);
+	}
 	info.common.title = display_title(media);
 	set_original_title(info, media);
 	set_external_ids(info, media);

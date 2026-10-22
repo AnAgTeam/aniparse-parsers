@@ -23,7 +23,7 @@ std::optional<ModelDate> year_date(int year) {
 
 /// The fields a listing card and a detail view share.
 void fill_common(MangaInfo& info, const DemoTitle& t) {
-	info.id           = t.id;
+	info.id           = std::to_string(t.id);
 	info.common.title = t.title;
 	if (t.rating > 0) {
 		info.common.rating = Rating::from_score(t.rating, 10);
@@ -84,7 +84,7 @@ std::optional<MangaInfo> DemoMangaGetter::preview_info() const noexcept {
 RequestTask<MangaInfo> DemoMangaGetter::load_info(RequestContext /*context*/) const {
 	const DemoTitle* t = find_by_id(id_);
 	if (!t) {
-		co_return make_response_error(RequestErrorCode::NotFound, "demo title not found");
+		co_return make_request_error(RequestErrorCode::NotFound, "demo title not found");
 	}
 	co_return full_of(*t);
 }
@@ -95,7 +95,7 @@ RequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::load_chapters(
 	PageResults<MangaChapterInfo> out;
 	const DemoTitle* t = find_by_id(id_);
 	if (!t) {
-		co_return make_response_error(RequestErrorCode::NotFound, "demo title not found");
+		co_return make_request_error(RequestErrorCode::NotFound, "demo title not found");
 	}
 	const auto& chapters = t->chapters;
 	for (pageoff i = filters.from; i < static_cast<pageoff>(chapters.size()); ++i) {

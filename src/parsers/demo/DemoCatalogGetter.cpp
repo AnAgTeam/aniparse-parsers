@@ -290,7 +290,7 @@ RequestTask<CatalogEntry> DemoCatalogGetter::restore_entry(
 	const auto* last  = first + data.url.size();
 	auto [ptr, ec] = std::from_chars(first, last, id);
 	if (ec != std::errc{} || ptr != last || !find_by_id(id)) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "not a demo identity: " + data.url);
 	}
 	co_return std::make_unique<DemoMangaGetter>(id);

@@ -4,10 +4,15 @@
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
 #include "aniparse/catalog/CatalogRootGetter.hpp"
+#include "aniparse/parsers/DefaultParsers.hpp"
 #include "aniparse/source/ParserStore.hpp"
 #include "aniparse/parsers/kitsu/KitsuParser.hpp"
 #include "aniparse/parsers/anilist/AniListParser.hpp"
+#include "aniparse/parsers/anilist/detail/AniListApi.hpp"
+#include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
 #include "aniparse/parsers/demo/DemoParser.hpp"
+
+#include <set>
 
 using namespace aniparse;
 
@@ -18,9 +23,8 @@ CORO_TEST_CASE("Kitsu native catalog preserves preview pagination and stored ide
             "canonicalTitle":"Fixture title","posterImage":{"original":"https://example.org/card.jpg"}
         }}],"meta":{"count":17}
     })");
-    auto context = parsertest::context_over(mock);
-    context = context.new_with_config(parser.profile("main")->make_config());
-    auto root = parser.catalog_getter("main");
+    auto context = parser.make_profile("main")->make_context(mock);
+    auto root = parser.make_catalog_getter("main");
     REQUIRE(root);
     auto found = co_await root->search(context, {.query = "Fixture"}, {.from = 4, .limit = 1});
     REQUIRE(found);
@@ -31,6 +35,8 @@ CORO_TEST_CASE("Kitsu native catalog preserves preview pagination and stored ide
     auto& entry = found->results.front().item;
     REQUIRE(entry.manga);
     CHECK_FALSE(entry.anime);
+    REQUIRE(entry.manga->preview_info());
+    CHECK(entry.manga->preview_info()->id == "38");
     auto preview = entry.preview_info();
     REQUIRE(preview);
     CHECK(preview->title == "Fixture title");
@@ -48,7 +54,7 @@ CORO_TEST_CASE("Kitsu native catalog preserves preview pagination and stored ide
     CHECK(serialized_again->params == data->params);
 
     mock->request = std::monostate{};
-    CHECK_FALSE(parser.catalog_getter("unknown"));
+    CHECK_FALSE(parser.make_catalog_getter("unknown"));
     CHECK(std::holds_alternative<std::monostate>(mock->request));
     auto latest = co_await root->latest(context, {.from = 4, .limit = 1});
     REQUIRE(latest);
@@ -64,14 +70,14 @@ TEST_CASE("Public manga sources expose the same catalog contract", "[content-cat
     sources.push_back(&demo);
 #endif
     for (Parser* parser : sources) {
-        const auto scopes = parser->scopes();
-        REQUIRE(scopes.size() == 1);
-        auto root = parser->catalog_getter(scopes.front().id);
+        const auto catalogs = parser->catalogs();
+        REQUIRE(catalogs.size() == 1);
+        auto root = parser->make_catalog_getter(catalogs.front().id);
         REQUIRE(root);
-        CHECK(root->scope().id == scopes.front().id);
-        CHECK(root->scope().kinds.has(catalog_kinds::manga));
-        CHECK_FALSE(root->scope().kinds.has(catalog_kinds::anime));
-        CHECK(root->scope().capabilities.reading == scopes.front().capabilities.reading);
+        CHECK(root->info().id == catalogs.front().id);
+        CHECK(root->info().kinds.has(catalog_kinds::manga));
+        CHECK_FALSE(root->info().kinds.has(catalog_kinds::anime));
+        CHECK(root->info().capabilities.reading == catalogs.front().capabilities.reading);
     }
 }
 
@@ -81,11 +87,99 @@ TEST_CASE("Metadata source URL routing supplies a declared catalog ID", "[conten
     store.add_parser(parser);
     auto route = store.route_url("https://kitsu.io/manga/38");
     REQUIRE(route);
-    REQUIRE(route->scope_id);
-    CHECK(*route->scope_id == "main");
-    CHECK(route->type == GetterSuggestionType::Manga);
-    auto root = route->parser->catalog_getter(*route->scope_id);
+    REQUIRE(route->catalog_id);
+    CHECK(*route->catalog_id == "main");
+    auto root = route->parser->make_catalog_getter(*route->catalog_id);
     REQUIRE(root);
-    CHECK(root->scope().kinds.has(catalog_kinds::manga));
+    CHECK(root->info().kinds.has(catalog_kinds::manga));
     CHECK_FALSE(store.route_url("https://kitsu.io/anime/38"));
+}
+
+TEST_CASE("Source work keys survive mapping without numeric narrowing", "[content-catalog]") {
+    for (const std::string key : {"some-title", "00038", "18446744073709551616"}) {
+        const boost::json::object resource{
+            {"id", key}, {"attributes", boost::json::object{{"canonicalTitle", "Fixture title"}}}
+        };
+        CHECK(parsers::kitsu::media_to_preview(resource).id == key);
+        CHECK(parsers::kitsu::media_to_info(resource, nullptr).id == key);
+    }
+
+    CHECK(parsers::kitsu::media_to_preview({}).id.empty());
+    CHECK(parsers::anilist::media_to_preview({}).id.empty());
+    CHECK(parsers::anilist::media_to_info({}).id.empty());
+
+    const boost::json::object media{{"id", std::int64_t{4294967297}}};
+    CHECK(parsers::anilist::media_to_preview(media).id == "4294967297");
+    CHECK(parsers::anilist::media_to_info(media).id == "4294967297");
+}
+
+TEST_CASE("Registered parser profiles and catalogs preserve declared identities", "[registry][profiles]") {
+    ParserStore store;
+    REQUIRE_NOTHROW(parsers::emplace_default_parsers(store));
+    const auto registered = store.parsers();
+    REQUIRE_FALSE(registered.empty());
+    std::set<std::string> parser_ids;
+    for (const auto& parser : registered) {
+        REQUIRE(parser);
+        const std::string parser_id = parser->identifier();
+        INFO("parser: " << parser_id);
+        REQUIRE_FALSE(parser_id.empty());
+        CHECK(parser_ids.insert(parser_id).second);
+        CHECK(store.find_by_key(parser_id) == parser);
+
+        const auto profiles = parser->profiles();
+        REQUIRE_FALSE(profiles.empty());
+        std::set<std::string> profile_ids;
+        for (const auto& descriptor : profiles) {
+            INFO("profile: " << descriptor.id);
+            REQUIRE_FALSE(descriptor.id.empty());
+            CHECK(profile_ids.insert(descriptor.id).second);
+            auto profile = parser->make_profile(descriptor.id);
+            REQUIRE(profile);
+            CHECK(profile->parser_id() == parser_id);
+            CHECK(profile->info().id == descriptor.id);
+            CHECK(profile->info().name == descriptor.name);
+            auto another = parser->make_profile(descriptor.id);
+            REQUIRE(another);
+            CHECK(profile.get() != another.get());
+            auto config = profile->make_config();
+            auto another_config = profile->make_config();
+            REQUIRE(config);
+            REQUIRE(another_config);
+            CHECK(config != another_config);
+        }
+
+        const auto catalogs = parser->catalogs();
+        std::set<std::string> catalog_ids;
+        for (const auto& descriptor : catalogs) {
+            INFO("catalog: " << descriptor.id);
+            REQUIRE_FALSE(descriptor.id.empty());
+            CHECK(catalog_ids.insert(descriptor.id).second);
+            REQUIRE(profile_ids.contains(descriptor.profile_id));
+            auto root = parser->make_catalog_getter(descriptor.id);
+            REQUIRE(root);
+            CHECK(root->info().id == descriptor.id);
+            CHECK(root->info().name == descriptor.name);
+            CHECK(root->info().profile_id == descriptor.profile_id);
+            CHECK(root->info().kinds == descriptor.kinds);
+            auto another = parser->make_catalog_getter(descriptor.id);
+            REQUIRE(another);
+            CHECK(root.get() != another.get());
+        }
+    }
+}
+
+TEST_CASE("Image source URLs route without a legacy content-type hint", "[routing][Danbooru][Gelbooru]") {
+    ParserStore store;
+    parsers::emplace_default_parsers(store);
+    for (const auto& url : {"https://danbooru.donmai.us/posts/123",
+                            "https://gelbooru.com/index.php?page=post&s=view&id=123"}) {
+        INFO(url);
+        auto route = store.route_url(url);
+        REQUIRE(route);
+        CHECK_FALSE(route->catalog_id);
+        CHECK_FALSE(route->parser->suggest_catalog(route->url));
+        CHECK(route->parser->make_images_getter() != nullptr);
+    }
+    CHECK_FALSE(store.route_url("https://danbooru.donmai.us/not-a-post"));
 }

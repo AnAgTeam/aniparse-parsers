@@ -97,13 +97,13 @@ RequestTask<MangaInfo> AniListMangaGetter::load_info(RequestContext context) con
 		co_return unexpected(std::move(json_result.error()));
 	}
 	if (std::string error = anilist::graphql_error(*json_result); !error.empty()) {
-		co_return make_response_error(RequestErrorCode::Unknown, error);
+		co_return make_request_error(RequestErrorCode::Unknown, error);
 	}
 
 	const boost::json::object* data  = anilist::graphql_data(*json_result);
 	const boost::json::object* media = aniparse::json::object_field(data, "Media");
 	if (!media) {
-		co_return make_response_error(RequestErrorCode::Unknown, "unexpected Media response shape");
+		co_return make_request_error(RequestErrorCode::Unknown, "unexpected Media response shape");
 	}
 	co_return anilist::media_to_info(*media);
 }
@@ -123,7 +123,7 @@ RequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
 		co_return unexpected(std::move(json_result.error()));
 	}
 	if (std::string error = anilist::graphql_error(*json_result); !error.empty()) {
-		co_return make_response_error(RequestErrorCode::Unknown, error);
+		co_return make_request_error(RequestErrorCode::Unknown, error);
 	}
 
 	namespace json = aniparse::json;
@@ -132,7 +132,7 @@ RequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
 	const boost::json::object* relations = json::object_field(media, "relations");
 	const boost::json::array*  edges = json::array_field(relations, "edges");
 	if (!edges) {
-		co_return make_response_error(RequestErrorCode::UnexpectedResponse,
+		co_return make_request_error(RequestErrorCode::UnexpectedResponse,
 		                              "unexpected relations response shape");
 	}
 
@@ -193,7 +193,7 @@ RequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
 RequestTask<PageResults<MangaPage>> AniListMangaGetter::load_chapter_pages(
     RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
 	// AniList is a metadata source: it catalogs manga but hosts no chapter images.
-	co_return make_response_error(RequestErrorCode::NotImplemented,
+	co_return make_request_error(RequestErrorCode::NotImplemented,
 	                              "AniList does not host chapter pages");
 }
 

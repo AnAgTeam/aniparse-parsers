@@ -21,15 +21,15 @@ std::string AniListParser::identifier() const {
 	return "AniList";
 }
 
-GetterSuggestionResult AniListParser::suggest_getter(const ParsedUrl& url) const {
+std::optional<std::string> AniListParser::suggest_catalog(const ParsedUrl& url) const {
 	// AniList serves both /anime/ and /manga/ under one host; this parser handles
 	// the manga catalog, so only manga URLs are ours.
 	return url.path().find("/manga/") != std::string_view::npos
-	           ? GetterSuggestionResult{ .type = GetterSuggestionType::Manga, .scope_id = "main" }
-	           : GetterSuggestionResult{ .type = GetterSuggestionType::Unknown };
+	           ? std::optional<std::string>{"main"}
+	           : std::nullopt;
 }
 
-std::vector<CatalogInfo> AniListParser::scope_descriptors() const {
+std::vector<CatalogInfo> AniListParser::catalog_descriptors() const {
 	return { CatalogInfo{
 	    .id = "main",
 	    .name = info().name,
@@ -42,8 +42,8 @@ std::vector<CatalogInfo> AniListParser::scope_descriptors() const {
 	} };
 }
 
-void AniListParser::emplace_domains(EmplaceDomainsContext& context) const {
-	context.add_domain("anilist.co");
+void AniListParser::emplace_domains(EmplaceDomainsSink& sink) const {
+	sink.add_domain("anilist.co");
 }
 
 
@@ -71,11 +71,11 @@ std::span<const std::string_view> AniListProfile::mirrors() const {
 	return anilist::api_hosts();
 }
 
-std::unique_ptr<CatalogRootGetter> AniListParser::make_catalog_getter(CatalogInfo scope) const {
-	return std::make_unique<AniListCatalogGetter>(std::move(scope));
+std::unique_ptr<CatalogRootGetter> AniListParser::make_catalog_getter_impl(CatalogInfo catalog) const {
+	return std::make_unique<AniListCatalogGetter>(std::move(catalog));
 }
 
-std::unique_ptr<ParserProfile> AniListParser::make_profile(ProfileInfo info) const {
+std::unique_ptr<ParserProfile> AniListParser::make_profile_impl(ProfileInfo info) const {
     return std::make_unique<AniListProfile>(identifier(), std::move(info));
 }
 

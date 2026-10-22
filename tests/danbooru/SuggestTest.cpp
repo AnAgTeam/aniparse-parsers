@@ -3,6 +3,9 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "LiveTest.hpp"
+#include "LiveClient.hpp"
+
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
 #include "danbooru/DanbooruChecks.hpp"
@@ -11,14 +14,14 @@
 #include "aniparse/parsers/danbooru/DanbooruParser.hpp"
 
 // Autocomplete tests for DanbooruImagesGetter::suggest, driven through the shared
-// canned client (fixture by default, real API under ANIPARSE_TEST_LIVE). Exercises
+// canned client, plus explicitly enabled network checks. Exercises
 // the request building (autocomplete endpoint, artist-kind narrowing) and the
 // mapping of Danbooru's tag categories onto the search-key axes.
 
 using namespace aniparse;
 using aniparse::parsers::DanbooruImagesGetter;
 using aniparse::parsertest::context_over;
-using aniparse::parsertest::data_context;
+using aniparse::parsertest::fixture_context;
 using aniparse::parsertest::make_mock;
 using aniparse::parsertest::read_fixture;
 
@@ -81,10 +84,16 @@ CORO_TEST_CASE("suggest advertises the capability in load_search_capabilities", 
 	CHECK(support->supported_suggestion_kinds.front() == search_keys::artist);
 }
 
-// One test, two data sources — the autocomplete fixture by default, the real
-// danbooru.donmai.us endpoint under ANIPARSE_TEST_LIVE=1.
-CORO_TEST_CASE("Danbooru: suggest shape (fixture by default, live under ANIPARSE_TEST_LIVE)", "[danbooru][live]") {
+CORO_TEST_CASE("Danbooru: suggest shape from fixture", "[Danbooru]") {
 	parsers::DanbooruParser parser;
-	RequestContext context = data_context(parser, "danbooru/fixtures/autocomplete_cirno.json");
+	RequestContext context = fixture_context("danbooru/fixtures/autocomplete_cirno.json");
 	co_await danbooru_checks::assert_suggest_shape(context, "cir");
+}
+
+LIVE_CORO_TEST_CASE("Danbooru: live suggest shape", "[Danbooru]") {
+    parsers::DanbooruParser parser;
+    auto profile = parser.make_profile("main");
+    REQUIRE(profile);
+    auto context = profile->make_context(aniparse::test::make_live_client());
+    co_await danbooru_checks::assert_suggest_shape(context, "cir");
 }

@@ -31,12 +31,12 @@ The provider declaration and selected-catalog factory:
 ```cpp
 ParserInfo info() const override;               // display name + language (+ icon/banner)
 std::string identifier() const override;        // stable routing/config/serialize key: "Demo"
-void emplace_domains(EmplaceDomainsContext&) const;  // hosts it answers for
-std::vector<CatalogInfo> scopes() const;
-std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogInfo scope) const;
+void emplace_domains(EmplaceDomainsSink&) const;  // hosts it answers for
+std::vector<CatalogInfo> catalogs() const;
+std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo scope) const;
 ```
 
-`scopes()` describes the provider's catalogues. IDs are stable and unique inside
+`catalogs()` describes the provider's catalogues. IDs are stable and unique inside
 the provider. Each descriptor supplies a name, a mask of possible media kinds and
 catalog-specific UI capabilities. Several scopes may contain manga; a mixed
 scope sets both kind bits. Reading/watching declarations do not disable methods.
@@ -53,15 +53,15 @@ return {{
 }};
 ```
 
-The public `catalog_getter(scope_id)` validates the ID and calls the protected
-`make_catalog_getter(scope)` implementation. Pass that descriptor to the root's
+The public `make_catalog_getter(catalog_id)` validates the ID and calls the protected
+`make_catalog_getter_impl(scope)` implementation. Pass that descriptor to the root's
 constructor. One source can select different root classes or configure the same
-engine for each scope. `suggest_getter()` returns that scope ID for recognized
+engine for each scope. `suggest_catalog()` returns that scope ID for recognized
 URLs, optionally adding a content-type hint. The type alone cannot choose between
 two manga catalogues.
 
 All manga/anime roots derive directly from `CatalogRootGetter`. The image-only
-examples retain their separate `images_getter()` API.
+examples retain their separate `make_images_getter()` API.
 
 ## 3. The root getter — `DemoCatalogGetter`
 
@@ -129,7 +129,7 @@ Every getter returns `RequestTask<T>` (an awaitable `expected<T, RequestError>`)
 
 ```cpp
 co_return value;                                              // success (implicitly wrapped)
-co_return make_response_error(RequestErrorCode::NotFound, "…"); // typed failure
+co_return make_request_error(RequestErrorCode::NotFound, "…"); // typed failure
 co_return unexpected(std::move(result.error()));             // propagate one unchanged
 ```
 

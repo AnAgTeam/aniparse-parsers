@@ -21,14 +21,14 @@ std::string KitsuParser::identifier() const {
 	return "Kitsu";
 }
 
-GetterSuggestionResult KitsuParser::suggest_getter(const ParsedUrl& url) const {
+std::optional<std::string> KitsuParser::suggest_catalog(const ParsedUrl& url) const {
 	// Kitsu serves /anime/ and /manga/ under one host; this parser handles manga.
 	return url.path().find("/manga/") != std::string_view::npos
-	           ? GetterSuggestionResult{ .type = GetterSuggestionType::Manga, .scope_id = "main" }
-	           : GetterSuggestionResult{ .type = GetterSuggestionType::Unknown };
+	           ? std::optional<std::string>{"main"}
+	           : std::nullopt;
 }
 
-std::vector<CatalogInfo> KitsuParser::scope_descriptors() const {
+std::vector<CatalogInfo> KitsuParser::catalog_descriptors() const {
 	return { CatalogInfo{
 	    .id = "main",
 	    .name = info().name,
@@ -41,9 +41,9 @@ std::vector<CatalogInfo> KitsuParser::scope_descriptors() const {
 	} };
 }
 
-void KitsuParser::emplace_domains(EmplaceDomainsContext& context) const {
-	context.add_domain("kitsu.io");
-	context.add_domain("kitsu.app");
+void KitsuParser::emplace_domains(EmplaceDomainsSink& sink) const {
+	sink.add_domain("kitsu.io");
+	sink.add_domain("kitsu.app");
 }
 
 
@@ -69,11 +69,11 @@ std::span<const std::string_view> KitsuProfile::mirrors() const {
 	return kitsu::api_hosts();
 }
 
-std::unique_ptr<CatalogRootGetter> KitsuParser::make_catalog_getter(CatalogInfo scope) const {
-	return std::make_unique<KitsuCatalogGetter>(std::move(scope));
+std::unique_ptr<CatalogRootGetter> KitsuParser::make_catalog_getter_impl(CatalogInfo catalog) const {
+	return std::make_unique<KitsuCatalogGetter>(std::move(catalog));
 }
 
-std::unique_ptr<ParserProfile> KitsuParser::make_profile(ProfileInfo info) const {
+std::unique_ptr<ParserProfile> KitsuParser::make_profile_impl(ProfileInfo info) const {
     return std::make_unique<KitsuProfile>(identifier(), std::move(info));
 }
 

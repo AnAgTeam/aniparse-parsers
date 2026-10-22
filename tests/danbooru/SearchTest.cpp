@@ -3,6 +3,9 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "LiveTest.hpp"
+#include "LiveClient.hpp"
+
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
 #include "danbooru/DanbooruChecks.hpp"
@@ -21,7 +24,7 @@
 using namespace aniparse;
 using aniparse::parsers::DanbooruImagesGetter;
 using aniparse::parsertest::context_over;
-using aniparse::parsertest::data_context;
+using aniparse::parsertest::fixture_context;
 using aniparse::parsertest::make_mock;
 using aniparse::parsertest::read_fixture;
 
@@ -118,13 +121,18 @@ CORO_TEST_CASE("info goes back to the source instead of answering from the card"
 	CHECK(fresh->id == 5000001);
 }
 
-// One test, two data sources: the fixture by default (deterministic, runs in CI) and
-// the real danbooru.donmai.us under ANIPARSE_TEST_LIVE=1 — same assertions, no second
-// copy of the test and nothing backend-specific here.
-CORO_TEST_CASE("Danbooru: search shape (fixture by default, live under ANIPARSE_TEST_LIVE)", "[danbooru][live]") {
+CORO_TEST_CASE("Danbooru: search shape from fixture", "[Danbooru]") {
 	parsers::DanbooruParser parser;
-	RequestContext context = data_context(parser, "danbooru/fixtures/posts_page.json");
+	RequestContext context = fixture_context("danbooru/fixtures/posts_page.json");
 	co_await danbooru_checks::assert_search_shape(context, "cirno rating:general");
+}
+
+LIVE_CORO_TEST_CASE("Danbooru: live search shape", "[Danbooru]") {
+    parsers::DanbooruParser parser;
+    auto profile = parser.make_profile("main");
+    REQUIRE(profile);
+    auto context = profile->make_context(aniparse::test::make_live_client());
+    co_await danbooru_checks::assert_search_shape(context, "cirno rating:general");
 }
 
 CORO_TEST_CASE("search builds the /posts.json request with tags, page and limit", "[danbooru]") {

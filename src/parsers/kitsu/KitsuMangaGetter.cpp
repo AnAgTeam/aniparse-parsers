@@ -57,7 +57,7 @@ RequestTask<MangaInfo> KitsuMangaGetter::load_info(RequestContext context) const
 		resource = items->front().if_object();
 	}
 	if (!resource) {
-		co_return make_response_error(RequestErrorCode::NotFound, "Kitsu manga not found");
+		co_return make_request_error(RequestErrorCode::NotFound, "Kitsu manga not found");
 	}
 
 	const boost::json::array* included =
@@ -68,7 +68,7 @@ RequestTask<MangaInfo> KitsuMangaGetter::load_info(RequestContext context) const
 RequestTask<PageResults<MangaPage>> KitsuMangaGetter::load_chapter_pages(
     RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
 	// Kitsu is a metadata source: it catalogs manga but hosts no chapter images.
-	co_return make_response_error(RequestErrorCode::NotImplemented,
+	co_return make_request_error(RequestErrorCode::NotImplemented,
 	                              "Kitsu does not host chapter pages");
 }
 

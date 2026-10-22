@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "../TestRequestContext.hpp"
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
 
@@ -47,14 +48,14 @@ struct CancellingClientMock : HttpClient {
 	}
 
 	static Result<HttpResponse> cancelled() {
-		return make_response_error(RequestErrorCode::Cancelled, "cancelled");
+		return make_request_error(RequestErrorCode::Cancelled, "cancelled");
 	}
 
 	int requests = 0;
 };
 
 RequestContext context_over(std::shared_ptr<CancellingClientMock> mock) {
-	return RequestContext(std::move(mock),
+	return test_context(std::move(mock),
 	                        std::make_shared<parsertest::DummyLogger>(),
 	                        std::make_shared<ParserConfig>());
 }

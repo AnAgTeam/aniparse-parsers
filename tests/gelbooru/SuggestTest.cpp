@@ -3,6 +3,9 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "LiveTest.hpp"
+#include "LiveClient.hpp"
+
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
 #include "gelbooru/GelbooruChecks.hpp"
@@ -17,7 +20,7 @@
 using namespace aniparse;
 using aniparse::parsers::GelbooruImagesGetter;
 using aniparse::parsertest::context_over;
-using aniparse::parsertest::data_context;
+using aniparse::parsertest::fixture_context;
 using aniparse::parsertest::make_mock;
 using aniparse::parsertest::read_fixture;
 
@@ -75,10 +78,16 @@ CORO_TEST_CASE("gelbooru advertises suggestions in load_search_capabilities", "[
 	CHECK(support->capabilities.has(capabilities_flags::supports_suggestions));
 }
 
-// autocomplete2 needs no credentials, so this runs live under ANIPARSE_TEST_LIVE
-// (search cannot — the DAPI is auth-walled).
-CORO_TEST_CASE("Gelbooru: suggest shape (fixture by default, live under ANIPARSE_TEST_LIVE)", "[gelbooru][live]") {
+CORO_TEST_CASE("Gelbooru: suggest shape from fixture", "[Gelbooru]") {
 	parsers::GelbooruParser parser;
-	RequestContext context = data_context(parser, "gelbooru/fixtures/autocomplete_cat.json");
+	RequestContext context = fixture_context("gelbooru/fixtures/autocomplete_cat.json");
 	co_await gelbooru_checks::assert_suggest_shape(context, "cat");
+}
+
+LIVE_CORO_TEST_CASE("Gelbooru: live suggest shape", "[Gelbooru]") {
+    parsers::GelbooruParser parser;
+    auto profile = parser.make_profile("main");
+    REQUIRE(profile);
+    auto context = profile->make_context(aniparse::test::make_live_client());
+    co_await gelbooru_checks::assert_suggest_shape(context, "cat");
 }

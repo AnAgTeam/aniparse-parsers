@@ -11,7 +11,6 @@
 #include <boost/json.hpp>
 
 #include <array>
-#include <cstdlib>
 
 namespace aniparse::parsers::kitsu {
 
@@ -49,12 +48,6 @@ namespace {
 			return AiredStatus{ .name = std::string(aired_status_announced) };
 		}
 		return AiredStatus{};
-	}
-
-	/// Numeric MangaID from a JSON:API string id ("38" -> 38), 0 if not numeric.
-	MangaID numeric_id(const boost::json::object& resource) {
-		std::string id = aniparse::json::str(resource, "id");
-		return static_cast<MangaID>(std::atol(id.c_str()));
 	}
 
 	/// One sideloaded "mappings" resource -> an ExternalId, or nullopt when it names
@@ -141,7 +134,7 @@ std::optional<std::string> extract_ref(std::string_view path) {
 
 MangaInfo media_to_preview(const boost::json::object& resource) {
 	MangaInfo info;
-	info.id = numeric_id(resource);
+	info.id = aniparse::json::str(resource, "id");
 	const boost::json::object* attributes = attributes_of(resource);
 	if (!attributes) {
 		return info;

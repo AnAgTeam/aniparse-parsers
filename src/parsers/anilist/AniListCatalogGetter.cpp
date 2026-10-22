@@ -227,7 +227,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 		co_return unexpected(std::move(support.error()));
 	}
 	if (auto errors = validate_query(*support, query, filters); !errors.empty()) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
 	}
 
@@ -254,7 +254,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 	// never dropped (a silently ignored lookup returns a plausible wrong page).
 	std::optional<boost::json::array> ids = selected_ids(query.filters, search_keys::anilist_id);
 	if (!ids) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "anilist_id accepts numeric ids only");
 	}
 	if (!ids->empty()) {
@@ -263,7 +263,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 
 	std::optional<boost::json::array> mal_ids = selected_ids(query.filters, search_keys::mal_id);
 	if (!mal_ids) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "mal_id accepts numeric ids only");
 	}
 	if (!mal_ids->empty()) {
@@ -279,7 +279,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 		co_return unexpected(std::move(json_result.error()));
 	}
 	if (std::string error = anilist::graphql_error(*json_result); !error.empty()) {
-		co_return make_response_error(RequestErrorCode::Unknown, error);
+		co_return make_request_error(RequestErrorCode::Unknown, error);
 	}
 	co_return build_media_page(anilist::graphql_data(*json_result), filters);
 }
@@ -287,7 +287,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
     RequestContext context, GetFilters filters) const {
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
 	}
 
@@ -305,7 +305,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
 		co_return unexpected(std::move(json_result.error()));
 	}
 	if (std::string error = anilist::graphql_error(*json_result); !error.empty()) {
-		co_return make_response_error(RequestErrorCode::Unknown, error);
+		co_return make_request_error(RequestErrorCode::Unknown, error);
 	}
 	co_return build_media_page(anilist::graphql_data(*json_result), filters);
 }
@@ -316,7 +316,7 @@ RequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(
 	// that, so no network call is required here.
 	std::optional<int> id = anilist::extract_media_id(url.path());
 	if (!id) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "URL carries no AniList manga id");
 	}
 	co_return std::make_unique<AniListMangaGetter>(*id);
@@ -328,7 +328,7 @@ RequestTask<CatalogEntry> AniListCatalogGetter::restore_entry(
 	int id = 0;
 	auto [end, ec] = std::from_chars(data.url.data(), data.url.data() + data.url.size(), id);
 	if (ec != std::errc{} || end != data.url.data() + data.url.size() || id <= 0) {
-		co_return make_response_error(RequestErrorCode::InvalidArguments,
+		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "serialized AniList getter carries no valid media id");
 	}
 	co_return std::make_unique<AniListMangaGetter>(id);
