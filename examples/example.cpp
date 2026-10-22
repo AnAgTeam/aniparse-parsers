@@ -11,6 +11,7 @@
  */
 #define _CRT_SECURE_NO_WARNINGS // std::getenv for the Gelbooru credentials demo
 
+#include "aniparse/catalog/content/Catalog.hpp"
 #include <aniparse/AniParse.hpp>
 #include <aniparse/ParserStore.hpp>
 #include <aniparse/net/Client.hpp>
@@ -64,7 +65,7 @@ static coro::task<void> showcase_images(ParserStore& store, RequestorContext bas
 		std::println("[{}] not registered", key);
 		co_return;
 	}
-	RequestorContext context = base.new_with_config(parser->make_config(base.config()));
+	RequestorContext context = base.new_with_config(parser->profile("main")->make_config());
 	auto root = parser->images_getter();
 
 	std::println("== {} : tags '{}' ==", key, tags);
@@ -107,7 +108,7 @@ static coro::task<void> showcase_gelbooru(ParserStore& store, RequestorContext b
 		std::println("[Gelbooru] not registered");
 		co_return;
 	}
-	RequestorContext context = base.new_with_config(parser->make_config(base.config()));
+	RequestorContext context = base.new_with_config(parser->profile("main")->make_config());
 	auto root = parser->images_getter();
 
 	std::println("== Gelbooru ==");
@@ -129,7 +130,7 @@ static coro::task<void> showcase_gelbooru(ParserStore& store, RequestorContext b
 	}
 
 	// Fold the credentials into the config; every request then carries them.
-	auto authed = co_await parser->authenticate_context(
+	auto authed = co_await parser->profile("main")->authenticate_context(
 	    context, AuthenticationUserPassword{ .username = user_id, .password = api_key });
 	if (!authed) {
 		std::println("  auth failed: {}\n", error_line(authed.error()));
@@ -170,9 +171,9 @@ static coro::task<void> showcase(ParserStore& store, RequestorContext base,
 		co_return;
 	}
 	// Ready a context for this source: its config carries the parser id + the
-	// per-source request headers (see Parser::make_config).
-	RequestorContext context = base.new_with_config(parser->make_config(base.config()));
-	auto root = parser->mangas_getter();
+	// per-source request headers (see ParserProfile::make_config).
+	RequestorContext context = base.new_with_config(parser->profile("main")->make_config());
+	auto root = parser->catalog_getter("main");
 
 	std::println("== {} : search '{}' ==", key, query);
 	SearchRequestQuery search_query;
@@ -186,13 +187,13 @@ static coro::task<void> showcase(ParserStore& store, RequestorContext base,
 	std::println("  total matches: {}", found->total_count);
 	for (const auto& item : found->results) {
 		// preview_info() is the free, synchronous accessor — no context, no request.
-		if (auto preview = item.item->preview_info()) {
+		if (auto preview = item.item.manga->preview_info()) {
 			std::println("   - {} / {}", preview->common.title, preview->common.original_title.value_or("-"));
 		}
 	}
 	if (!found->results.empty()) {
 		std::println("  -- details of top hit --");
-		if (auto info = co_await found->results.front().item->info(context)) {
+		if (auto info = co_await found->results.front().item.manga->info(context)) {
 			print_info(*info);
 		} else {
 			std::println("  info failed: {}", error_line(info.error()));
@@ -217,8 +218,8 @@ static coro::task<void> showcase_identity(ParserStore& store, RequestorContext b
 		std::println("[AniList] not registered");
 		co_return;
 	}
-	RequestorContext context = base.new_with_config(parser->make_config(base.config()));
-	auto root = parser->mangas_getter();
+	RequestorContext context = base.new_with_config(parser->profile("main")->make_config());
+	auto root = parser->catalog_getter("main");
 
 	std::println("== AniList : lookup by MyAnimeList manga id {} ==", mal_id);
 	SearchRequestQuery query;
@@ -233,7 +234,7 @@ static coro::task<void> showcase_identity(ParserStore& store, RequestorContext b
 	}
 	std::println("  matches: {}", found->results.size());
 	for (const auto& entry : found->results) {
-		auto info = co_await entry.item->info(context);
+		auto info = co_await entry.item.manga->info(context);
 		if (!info) {
 			continue;
 		}
@@ -254,14 +255,24 @@ static coro::task<void> route_and_show(ParserStore& store, RequestorContext base
 		std::println("  no parser claims this URL\n");
 		co_return;
 	}
-	RequestorContext context = base.new_with_config(route->parser->make_config(base.config()));
+	RequestorContext context = base.new_with_config(route->parser->profile("main")->make_config());
 	std::println("  routed to '{}'", route->parser->info().name);
-	auto getter = co_await route->parser->mangas_getter()->parse_url(context, std::move(route->url));
+	if (!route->scope_id) {
+		std::println("  no catalog scope selected");
+		co_return;
+	}
+	auto root = route->parser->catalog_getter(*route->scope_id);
+	if (!root) co_return;
+	auto getter = co_await root->parse_url(context, std::move(route->url));
 	if (!getter) {
 		std::println("  parse_url failed: {}\n", error_line(getter.error()));
 		co_return;
 	}
-	if (auto info = co_await (*getter)->info(context)) {
+	if (!getter->manga) {
+		std::println("  this example displays manga metadata only");
+		co_return;
+	}
+	if (auto info = co_await getter->manga->info(context)) {
 		print_info(*info);
 	} else {
 		std::println("  info failed: {}", error_line(info.error()));
@@ -286,7 +297,7 @@ coro::task<void> demo() {
 	co_await showcase_gelbooru(store, context);
 
 	// Frieren's MyAnimeList *manga* id — its anime is a different entry with an
-	// unrelated id, which is why an ExternalId names the catalogue it addresses.
+	// unrelated id, which is why an ExternalId names the catalog it addresses.
 	co_await showcase_identity(store, context, "126287");
 
 	co_await route_and_show(store, context, "https://anilist.co/manga/30013/One-Piece");

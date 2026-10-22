@@ -36,7 +36,7 @@ namespace {
 })";
 
 	/// The relations query. relationType is AniList's own word for the edge (ADAPTATION,
-	/// SEQUEL, SIDE_STORY, ...) and node.type says which catalogue the related work lives
+	/// SEQUEL, SIDE_STORY, ...) and node.type says which catalog the related work lives
 	/// in — the two fields RelatedWork is built from. idMal rides along because an
 	/// adaptation is an ANIME this parser cannot open: the MAL id is what lets a consumer
 	/// find it on a source that serves anime.

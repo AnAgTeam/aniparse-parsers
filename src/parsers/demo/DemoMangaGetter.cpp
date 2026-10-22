@@ -143,7 +143,7 @@ NetworkRequestTask<PageResults<RelatedWork>> DemoMangaGetter::related(
 		work.kind     = MediaKind::Manga;
 		work.relation = r.kind;
 		work.title    = r.title;
-		// When the related work is itself in the catalogue, make it openable.
+		// When the related work is itself in the catalog, make it openable.
 		for (const auto& other : catalog()) {
 			if (other.title == r.title) {
 				work.handle = SerializedGetterData{ .url = std::to_string(other.id) };

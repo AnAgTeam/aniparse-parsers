@@ -52,7 +52,7 @@ public:
 		return inner_->do_request(std::move(request));
 	}
 
-	void set_config(ClientConfig config) override { inner_->set_config(std::move(config)); }
+	void apply_client_config(ClientConfig config) override { inner_->set_config(std::move(config)); }
 
 	std::shared_ptr<CookieJar> make_cookie_jar() override { return inner_->make_cookie_jar(); }
 

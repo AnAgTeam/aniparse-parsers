@@ -21,7 +21,7 @@ class RequestorContext;
 namespace aniparse::parsers::anilist {
 
 /// AniList's GraphQL host(s). A single official endpoint today, but declared as
-/// the parser's mirror set (@see AniListParser::mirrors) and consumed through
+/// the parser's mirror set (@see ParserProfile::mirrors) and consumed through
 /// RequestorContext::base_url, so if the endpoint ever moves a live catalog
 /// override can point at the new host without shipping a new binary.
 std::span<const std::string_view> api_hosts();

@@ -21,7 +21,7 @@ base `NotImplemented`: it is not a gap, it is the honest shape of a metadata sou
 
 Between them they exercise the library across two very different API styles — a GraphQL endpoint
 (single POST, query + variables) and a JSON:API service (offset pagination, `?include=` sideloading)
-— using the same `Parser` / `MangaRootGetter` / `MangaGetter` model, `Parser::make_config`, and the
+— using the same `Parser` / `CatalogRootGetter` / `MangaGetter` model, `Parser::make_config`, and the
 typed `RequestorContext::request_json` GET/POST helpers.
 
 ## Build

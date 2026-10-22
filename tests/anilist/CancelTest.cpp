@@ -6,7 +6,7 @@
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
 
-#include "aniparse/parsers/anilist/AniListMangaRootGetter.hpp"
+#include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 
 #include <memory>
 
@@ -23,7 +23,7 @@
 // offline and asserts on the getter's contract, not on timing.
 
 using namespace aniparse;
-using aniparse::parsers::AniListMangaRootGetter;
+using aniparse::parsers::AniListCatalogGetter;
 
 namespace {
 
@@ -41,7 +41,7 @@ struct CancellingClientMock : ClientContext {
 		++requests;
 		co_return cancelled();
 	}
-	void set_config(ClientConfig) override {}
+	void apply_client_config(ClientConfig) override {}
 	std::shared_ptr<CookieJar> make_cookie_jar() override {
 		return std::make_shared<parsertest::DummyCookieJar>();
 	}
@@ -65,7 +65,7 @@ CORO_TEST_CASE("search reports a cancelled genre fetch as cancelled", "[anilist]
 	auto mock = std::make_shared<CancellingClientMock>();
 	RequestorContext context = context_over(mock);
 
-	AniListMangaRootGetter getter;
+	AniListCatalogGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "frieren" }, GetFilters{});
 
 	REQUIRE_FALSE(page.has_value());
@@ -82,7 +82,7 @@ CORO_TEST_CASE("search_support reports a cancelled request rather than degrading
 	auto mock = std::make_shared<CancellingClientMock>();
 	RequestorContext context = context_over(mock);
 
-	AniListMangaRootGetter getter;
+	AniListCatalogGetter getter;
 	auto support = co_await getter.search_support(context);
 
 	// A genuine network failure still degrades to "sorts only" (that is deliberate),

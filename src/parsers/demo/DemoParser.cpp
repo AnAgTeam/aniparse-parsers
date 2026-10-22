@@ -3,8 +3,9 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/content/Catalog.hpp"
 #include "aniparse/parsers/demo/DemoParser.hpp"
-#include "aniparse/parsers/demo/DemoMangaRootGetter.hpp"
+#include "aniparse/parsers/demo/DemoCatalogGetter.hpp"
 
 namespace aniparse::parsers::demo {
 
@@ -19,26 +20,31 @@ std::string DemoParser::identifier() const {
 	return "Demo";
 }
 
-ParserCompatibilities DemoParser::compatibilities() const {
-	return {
-	    .flags = compatibilities_flags::supports_manga_store   // a browsable manga library
-	           | compatibilities_flags::supports_reading       // that hosts its own pages
-	           | compatibilities_flags::supports_suggestions,  // and completes search tokens
-	};
+std::vector<CatalogScope> DemoParser::scope_descriptors() const {
+	return { CatalogScope{
+	    .id = "main",
+	    .name = info().name,
+	    .kinds = catalog_kinds::manga,
+	    .capabilities = {
+	        .reading = true,
+	        .watching = false,
+	        .flags = compatibilities_flags::supports_suggestions,
+	    },
+	} };
 }
 
 void DemoParser::emplace_domains(EmplaceDomainsContext& context) const {
 	context.add_domain("asagao.demo");
 }
 
-GetterSuggestionType DemoParser::suggest_getter(const ParsedUrl& /*url*/) const {
+GetterSuggestionResult DemoParser::suggest_getter(const ParsedUrl& /*url*/) const {
 	// Every URL under the demo domain addresses a manga — it is the only category
 	// this source has.
-	return GetterSuggestionType::Manga;
+	return GetterSuggestionResult{ .type = GetterSuggestionType::Manga, .scope_id = "main" };
 }
 
-std::unique_ptr<MangaRootGetter> DemoParser::mangas_getter() const {
-	return std::make_unique<DemoMangaRootGetter>();
+std::unique_ptr<CatalogRootGetter> DemoParser::make_catalog_getter(CatalogScope scope) const {
+	return std::make_unique<DemoCatalogGetter>(std::move(scope));
 }
 
 } // namespace aniparse::parsers::demo

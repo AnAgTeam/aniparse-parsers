@@ -4,11 +4,11 @@ A parser is one content source. This walks through the smallest *complete* one �
 the built-in **demo source** (`src/parsers/demo/`, `include/aniparse/parsers/demo/`) —
 as a worked example. It implements the whole manga contract (browse, search,
 suggest, details, chapters, reader pages, related, serialize) and fetches nothing:
-its data is a static catalogue and its images are embedded in the library. So it is
+its data is a static catalog and its images are embedded in the library. So it is
 also the reference for two seams — serving bytes without the network, and getting a
 parser into a build — and a deterministic fixture for interface tests.
 
-Read it top-down: `DemoParser` → `DemoMangaRootGetter` → `DemoMangaGetter`.
+Read it top-down: `DemoParser` → `DemoCatalogGetter` → `DemoMangaGetter`.
 
 ---
 
@@ -17,7 +17,7 @@ Read it top-down: `DemoParser` → `DemoMangaRootGetter` → `DemoMangaGetter`.
 | Object | Role | Base |
 |---|---|---|
 | `DemoParser` | Declares *what the source is* and hands out getters. Does no fetching. | `Parser` |
-| `DemoMangaRootGetter` | The library root: browse, search, suggest, open by identity. | `MangaRootGetter` |
+| `DemoCatalogGetter` | The library root: browse, search, suggest, open by identity. | `CatalogRootGetter` |
 | `DemoMangaGetter` | One title: details, chapters, pages, related. | `MangaGetter` |
 
 A parser holds **no mutable state** and every method is `const` — one instance is
@@ -26,44 +26,56 @@ the caller passes in, never in a member. (The demo has nothing to store anyway.)
 
 ## 2. The parser — `DemoParser`
 
-Four pure virtuals plus the getter factory:
+The provider declaration and selected-catalog factory:
 
 ```cpp
 ParserInfo info() const override;               // display name + language (+ icon/banner)
 std::string identifier() const override;        // stable routing/config/serialize key: "Demo"
-ParserCompatibilities compatibilities() const;  // what the source can do, up front
 void emplace_domains(EmplaceDomainsContext&) const;  // hosts it answers for
-std::unique_ptr<MangaRootGetter> mangas_getter() const;  // the manga library root
+std::vector<CatalogScope> scopes() const;
+std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogScope scope) const;
 ```
 
-**`compatibilities()` is read before any request** — it is how the UI decides what to
-offer without a speculative fetch. Declare *every* capability here, including ones a
-getter also advertises:
+`scopes()` describes the provider's catalogues. IDs are stable and unique inside
+the provider. Each descriptor supplies a name, a mask of possible media kinds and
+catalog-specific UI capabilities. Several scopes may contain manga; a mixed
+scope sets both kind bits. Reading/watching declarations do not disable methods.
 
 ```cpp
-.flags = compatibilities_flags::supports_manga_store   // a browsable manga library
-       | compatibilities_flags::supports_reading       // that hosts its own pages
-       | compatibilities_flags::supports_suggestions;  // and completes search tokens
+return {{
+    .id = "main",
+    .name = "Demo catalog",
+    .kinds = catalog_kinds::manga,
+    .capabilities = {
+        .reading = true,
+        .flags = compatibilities_flags::supports_suggestions,
+    },
+}};
 ```
 
-> **Gotcha.** `supports_suggestions` is advertised in *two* places: here (parser
-> level, so the UI enables autocomplete up front) **and** in
-> `SearchCompatibilities::compatibilities` (getter level). Forgetting the parser-level
-> one leaves `suggest()` implemented but never called.
+The public `catalog_getter(scope_id)` validates the ID and calls the protected
+`make_catalog_getter(scope)` implementation. Pass that descriptor to the root's
+constructor. One source can select different root classes or configure the same
+engine for each scope. `suggest_getter()` returns that scope ID for recognized
+URLs, optionally adding a content-type hint. The type alone cannot choose between
+two manga catalogues.
 
-A source implements only the categories it has: override `mangas_getter()` /
-`images_getter()` / `animes_getter()` for the ones that exist, leave the rest null.
+All manga/anime roots derive directly from `CatalogRootGetter`. The image-only
+examples retain their separate `images_getter()` API.
 
-## 3. The root getter — `DemoMangaRootGetter`
+## 3. The root getter — `DemoCatalogGetter`
 
-Only `from_serialized()` is mandatory; everything else defaults to `NotImplemented`.
-The demo overrides the browse surface.
+The base supplies empty support declarations and NotImplemented defaults. Override
+its protected hooks (`search_items`, `latest_items`, `search_support_for`,
+`latest_support_for`, `suggest_items`, `parse_entry_url`, `restore_entry`) for the
+operations the catalog provides. Consumers call the public facade methods.
+Implement restoration for every durable identity the item getters emit.
 
 **Pagination is uniform.** Every listing returns `PageResults<T>` and uses
 `results.append(filters.from, item)` — which stamps each item's offset and advances
 `next_offset` for you. Honour `filters.from` / `filters.limit`; an empty page is the
 end-of-listing signal (there is no "has more" flag). See `page_of()` in
-`DemoMangaRootGetter.cpp`.
+`DemoCatalogGetter.cpp`.
 
 **The search vocabulary.** `search_support()` returns a `SearchCompatibilities`
 declaring the filters/sorts the source accepts; `search()` reads them back off the

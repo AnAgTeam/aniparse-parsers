@@ -22,7 +22,7 @@ namespace aniparse::parsers::kitsu {
 
 /// Kitsu's public JSON:API host(s), in fallback order. The brand migrated
 /// kitsu.io -> kitsu.app (media already on media.kitsu.app), so the API host is
-/// declared as the parser's mirror set (@see KitsuParser::mirrors) and consumed
+/// declared as the parser's mirror set (@see ParserProfile::mirrors) and consumed
 /// through RequestorContext::base_url — a live catalog override can switch hosts
 /// without a new binary. Both edges serve the same data today.
 std::span<const std::string_view> api_hosts();

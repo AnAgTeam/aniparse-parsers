@@ -68,7 +68,7 @@ struct CannedClientMock : ClientContext {
 		this->request = std::move(request);
 		co_return response;
 	}
-	void set_config(ClientConfig) override {}
+	void apply_client_config(ClientConfig) override {}
 	std::shared_ptr<CookieJar> make_cookie_jar() override { return std::make_shared<DummyCookieJar>(); }
 
 	std::variant<std::monostate,
@@ -110,7 +110,7 @@ struct RoutedClientMock : ClientContext {
 	NetworkRequestTask<ResponseData> do_request(ConfiguredPostMultipartRequest request) override {
 		co_return answer(request.request.url);
 	}
-	void set_config(ClientConfig) override {}
+	void apply_client_config(ClientConfig) override {}
 	std::shared_ptr<CookieJar> make_cookie_jar() override { return std::make_shared<DummyCookieJar>(); }
 
 	/// How many requests the getter made. A card served from the constructor costs zero.
@@ -212,7 +212,7 @@ inline RequestorContext data_context(const Parser& parser, std::string_view fixt
 		throw std::runtime_error("ANIPARSE_TEST_LIVE is set but no live client is registered in this build");
 	}
 	RequestorContext base(factory(), std::make_shared<DummyLogger>(), nullptr);
-	return base.new_with_config(parser.make_config(base.config()));
+	return base.new_with_config(parser.profile("main")->make_config());
 }
 
 } // namespace aniparse::parsertest

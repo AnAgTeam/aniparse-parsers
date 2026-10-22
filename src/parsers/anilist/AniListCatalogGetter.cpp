@@ -3,7 +3,8 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/parsers/anilist/AniListMangaRootGetter.hpp"
+#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 #include "aniparse/parsers/anilist/AniListMangaGetter.hpp"
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
 #include "aniparse/json/Json.hpp"
@@ -124,9 +125,9 @@ namespace {
 	/// Parse a {"Page":{"media":[...],"pageInfo":{...}}} payload into a page of
 	/// manga getters, each carrying its short-card preview so preview_info needs
 	/// no extra fetch.
-	PageResults<std::unique_ptr<MangaGetter>> build_media_page(
+	PageResults<CatalogEntry> build_media_page(
 	    const boost::json::object* data, const GetFilters& filters) {
-		PageResults<std::unique_ptr<MangaGetter>> results;
+		PageResults<CatalogEntry> results;
 		const boost::json::object* page  = aniparse::json::object_field(data, "Page");
 		const boost::json::array*  media = aniparse::json::array_field(page, "media");
 		if (!media) {
@@ -157,7 +158,7 @@ namespace {
 	}
 } // namespace
 
-NetworkRequestTask<SearchCompatibilities> AniListMangaRootGetter::search_support(RequestorContext context) const {
+NetworkRequestTask<SearchCompatibilities> AniListCatalogGetter::search_support_for(RequestorContext context) const {
 	// Genres come from the live GenreCollection; sorts are static. (Caching the
 	// fetched option catalog would spare the per-call fetch.)
 	SearchItems filters;
@@ -166,7 +167,7 @@ NetworkRequestTask<SearchCompatibilities> AniListMangaRootGetter::search_support
 	// set, so both axes carry an open vocabulary (any token is a candidate id).
 	// anilist_id is the mandatory own-vocabulary lookup — a consumer holding an
 	// AniList id and no getter has no other way in. mal_id is the bonus: AniList is
-	// one of the few sources that cross-reference a foreign catalogue.
+	// one of the few sources that cross-reference a foreign catalog.
 	filters.emplace(std::string(search_keys::anilist_id), ItemSelection{});
 	filters.emplace(std::string(search_keys::mal_id), ItemSelection{});
 
@@ -211,12 +212,12 @@ NetworkRequestTask<SearchCompatibilities> AniListMangaRootGetter::search_support
 	};
 }
 
-MangaGetterRootCompatibilities AniListMangaRootGetter::latest_support() const noexcept {
+CatalogLatestSupport AniListCatalogGetter::latest_support_for() const noexcept {
 	// Latest is recency-ordered (UPDATED_AT); no selectable sort.
-	return MangaGetterRootCompatibilities{};
+	return CatalogLatestSupport{};
 }
 
-NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> AniListMangaRootGetter::search(
+NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
     RequestorContext context, SearchRequestQuery query, GetFilters filters) const {
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. (search_support fetches the genre catalog;
@@ -283,7 +284,7 @@ NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> AniListMangaRootGe
 	co_return build_media_page(anilist::graphql_data(*json_result), filters);
 }
 
-NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> AniListMangaRootGetter::latest(
+NetworkRequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
     RequestorContext context, GetFilters filters) const {
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_response_error(RequestErrorCode::InvalidArguments,
@@ -309,7 +310,7 @@ NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> AniListMangaRootGe
 	co_return build_media_page(anilist::graphql_data(*json_result), filters);
 }
 
-NetworkRequestTask<std::unique_ptr<MangaGetter>> AniListMangaRootGetter::parse_url(
+NetworkRequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(
     RequestorContext, ParsedUrl url) const {
 	// The media id is the numeric segment of the URL path; the getter needs only
 	// that, so no network call is required here.
@@ -321,8 +322,8 @@ NetworkRequestTask<std::unique_ptr<MangaGetter>> AniListMangaRootGetter::parse_u
 	co_return std::make_unique<AniListMangaGetter>(*id);
 }
 
-NetworkRequestTask<std::unique_ptr<MangaGetter>> AniListMangaRootGetter::from_serialized(
-    SerializedGetterData data) const {
+NetworkRequestTask<CatalogEntry> AniListCatalogGetter::restore_entry(
+    SerializedGetterData data, MediaKind /*kind*/) const {
 	// Inverse of AniListMangaGetter::serialize(): the media id rides in url.
 	int id = 0;
 	auto [end, ec] = std::from_chars(data.url.data(), data.url.data() + data.url.size(), id);

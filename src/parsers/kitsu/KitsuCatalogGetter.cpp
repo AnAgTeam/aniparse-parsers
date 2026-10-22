@@ -3,7 +3,8 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/parsers/kitsu/KitsuMangaRootGetter.hpp"
+#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/parsers/kitsu/KitsuCatalogGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuMangaGetter.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
 #include "aniparse/json/Json.hpp"
@@ -44,9 +45,9 @@ namespace {
 
 	/// Parse a {"data":[manga,...]} collection into a page of manga getters, each
 	/// carrying its short-card preview so preview_info needs no extra fetch.
-	PageResults<std::unique_ptr<MangaGetter>> build_manga_page(
+	PageResults<CatalogEntry> build_manga_page(
 	    const boost::json::value& envelope, const GetFilters& filters) {
-		PageResults<std::unique_ptr<MangaGetter>> results;
+		PageResults<CatalogEntry> results;
 		const boost::json::array* items = kitsu::data_array(envelope);
 		if (!items) {
 			return results;
@@ -107,9 +108,9 @@ namespace {
 
 	/// Parse a /mappings?include=item envelope into a page of getters. The mappings in
 	/// "data" carry no metadata — the manga they point at ride in "included".
-	PageResults<std::unique_ptr<MangaGetter>> build_mapped_page(
+	PageResults<CatalogEntry> build_mapped_page(
 	    const boost::json::value& envelope, const GetFilters& filters) {
-		PageResults<std::unique_ptr<MangaGetter>> results;
+		PageResults<CatalogEntry> results;
 		const boost::json::array* included =
 		    aniparse::json::array_field(envelope.if_object(), "included");
 		if (!included) {
@@ -149,7 +150,7 @@ namespace {
 	}
 } // namespace
 
-NetworkRequestTask<SearchCompatibilities> KitsuMangaRootGetter::search_support(RequestorContext) const {
+NetworkRequestTask<SearchCompatibilities> KitsuCatalogGetter::search_support_for(RequestorContext) const {
 	// Sorts are static. Categories are a large taxonomy (thousands of paged
 	// entries); enumerating them as filter options is deferred — a real impl
 	// would page + cache them (a source with an enumerable catalog would cache it).
@@ -169,11 +170,11 @@ NetworkRequestTask<SearchCompatibilities> KitsuMangaRootGetter::search_support(R
 	};
 }
 
-MangaGetterRootCompatibilities KitsuMangaRootGetter::latest_support() const noexcept {
-	return MangaGetterRootCompatibilities{};
+CatalogLatestSupport KitsuCatalogGetter::latest_support_for() const noexcept {
+	return CatalogLatestSupport{};
 }
 
-NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> KitsuMangaRootGetter::search(
+NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
     RequestorContext context, SearchRequestQuery query, GetFilters filters) const {
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. Kitsu's search_support is cheap (static
@@ -237,7 +238,7 @@ NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> KitsuMangaRootGett
 	co_return build_manga_page(*json_result, filters);
 }
 
-NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> KitsuMangaRootGetter::latest(
+NetworkRequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
     RequestorContext context, GetFilters filters) const {
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_response_error(RequestErrorCode::InvalidArguments,
@@ -253,7 +254,7 @@ NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> KitsuMangaRootGett
 	co_return build_manga_page(*json_result, filters);
 }
 
-NetworkRequestTask<std::unique_ptr<MangaGetter>> KitsuMangaRootGetter::parse_url(
+NetworkRequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(
     RequestorContext, ParsedUrl url) const {
 	// The ref (slug or numeric id) is the last path segment; info() resolves it.
 	std::optional<std::string> ref = kitsu::extract_ref(url.path());
@@ -264,8 +265,8 @@ NetworkRequestTask<std::unique_ptr<MangaGetter>> KitsuMangaRootGetter::parse_url
 	co_return std::make_unique<KitsuMangaGetter>(std::move(*ref));
 }
 
-NetworkRequestTask<std::unique_ptr<MangaGetter>> KitsuMangaRootGetter::from_serialized(
-    SerializedGetterData data) const {
+NetworkRequestTask<CatalogEntry> KitsuCatalogGetter::restore_entry(
+    SerializedGetterData data, MediaKind /*kind*/) const {
 	// Inverse of KitsuMangaGetter::serialize(): the ref rides in url.
 	if (data.url.empty()) {
 		co_return make_response_error(RequestErrorCode::InvalidArguments,

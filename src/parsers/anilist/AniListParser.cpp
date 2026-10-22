@@ -3,8 +3,9 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/content/Catalog.hpp"
 #include "aniparse/parsers/anilist/AniListParser.hpp"
-#include "aniparse/parsers/anilist/AniListMangaRootGetter.hpp"
+#include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
 
 namespace aniparse::parsers {
@@ -20,25 +21,43 @@ std::string AniListParser::identifier() const {
 	return "AniList";
 }
 
-GetterSuggestionType AniListParser::suggest_getter(const ParsedUrl& url) const {
+GetterSuggestionResult AniListParser::suggest_getter(const ParsedUrl& url) const {
 	// AniList serves both /anime/ and /manga/ under one host; this parser handles
 	// the manga catalog, so only manga URLs are ours.
 	return url.path().find("/manga/") != std::string_view::npos
-	           ? GetterSuggestionType::Manga
-	           : GetterSuggestionType::Unknown;
+	           ? GetterSuggestionResult{ .type = GetterSuggestionType::Manga, .scope_id = "main" }
+	           : GetterSuggestionResult{ .type = GetterSuggestionType::Unknown };
 }
 
-ParserCompatibilities AniListParser::compatibilities() const {
-	return {
-	    .flags = compatibilities_flags::supports_manga_store,
-	};
+std::vector<CatalogScope> AniListParser::scope_descriptors() const {
+	return { CatalogScope{
+	    .id = "main",
+	    .name = info().name,
+	    .kinds = catalog_kinds::manga,
+	    .capabilities = {
+	        .reading = false,
+	        .watching = false,
+	        .flags = {},
+	    },
+	} };
 }
 
 void AniListParser::emplace_domains(EmplaceDomainsContext& context) const {
 	context.add_domain("anilist.co");
 }
 
-void AniListParser::configure(ParserConfig& config) const {
+
+namespace {
+class AniListProfile final : public ParserProfile {
+public:
+    AniListProfile(std::string parser_id, ProfileInfo info)
+        : ParserProfile(std::move(parser_id), std::move(info)) {}
+    void configure(ParserConfig& config) const override;
+    std::span<const std::string_view> mirrors() const override;
+};
+} // namespace
+
+void AniListProfile::configure(ParserConfig& config) const {
 	// The GraphQL headers are constant; baking them into the config means every
 	// request through the readied context carries them without per-call repeat.
 	for (const auto& [name, value] : anilist::api_headers()) {
@@ -46,14 +65,18 @@ void AniListParser::configure(ParserConfig& config) const {
 	}
 }
 
-std::span<const std::string_view> AniListParser::mirrors() const {
+std::span<const std::string_view> AniListProfile::mirrors() const {
 	// The GraphQL host, consumed by the getters via get_api_base() ->
 	// RequestorContext::base_url, so a live catalog override can refresh it.
 	return anilist::api_hosts();
 }
 
-std::unique_ptr<MangaRootGetter> AniListParser::mangas_getter() const {
-	return std::make_unique<AniListMangaRootGetter>();
+std::unique_ptr<CatalogRootGetter> AniListParser::make_catalog_getter(CatalogScope scope) const {
+	return std::make_unique<AniListCatalogGetter>(std::move(scope));
+}
+
+std::unique_ptr<ParserProfile> AniListParser::make_profile(ProfileInfo info) const {
+    return std::make_unique<AniListProfile>(identifier(), std::move(info));
 }
 
 } // namespace aniparse::parsers

@@ -4,18 +4,19 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
+#include "aniparse/catalog/content/Catalog.hpp"
 #include "aniparse/Parser.hpp"
 
 namespace aniparse::parsers::demo {
 
 /**
- * @brief A built-in demo manga source with a small catalogue of original,
+ * @brief A built-in demo manga source with a small catalog of original,
  * fictional titles and their artwork embedded in the library.
  *
  * It exists so the public build is a complete, usable product on its own —
  * a working library, source browsing and a reader without any external source —
  * and so the reading path can be exercised offline in tests and screenshots. It
- * fetches nothing: its getters answer from the static catalogue, and its images
+ * fetches nothing: its getters answer from the static catalog, and its images
  * are served from embedded bytes by the demo asset client. @see DemoData,
  * @see DemoAssetClient
  */
@@ -23,10 +24,20 @@ class DemoParser : public Parser {
 public:
 	ParserInfo info() const override;
 	std::string identifier() const override;
-	ParserCompatibilities compatibilities() const override;
 	void emplace_domains(EmplaceDomainsContext& context) const override;
-	GetterSuggestionType suggest_getter(const ParsedUrl& url) const override;
-	std::unique_ptr<MangaRootGetter> mangas_getter() const override;
+	/**
+	 * @copydoc aniparse::Parser::suggest_getter
+	 */
+	GetterSuggestionResult suggest_getter(const ParsedUrl& url) const override;
+	/**
+	 * @copydoc Parser::scopes
+	 */
+	std::vector<CatalogScope> scope_descriptors() const override;
+protected:
+	/**
+	 * @copydoc Parser::make_catalog_getter
+	 */
+	std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogScope scope) const override;
 };
 
 } // namespace aniparse::parsers::demo

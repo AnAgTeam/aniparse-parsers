@@ -25,7 +25,7 @@ std::vector<DemoChapter> arc(int count, std::initializer_list<const char*> named
 	return out;
 }
 
-/// The four drawn covers, cycled so the catalogue can hold more titles than it has
+/// The four drawn covers, cycled so the catalog can hold more titles than it has
 /// artwork — plenty for a browse grid that actually scrolls and pages.
 const char* cover_cycle(int id) {
 	static const char* covers[] = {

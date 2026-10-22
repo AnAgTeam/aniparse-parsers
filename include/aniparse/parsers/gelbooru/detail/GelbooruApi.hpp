@@ -22,7 +22,7 @@ namespace aniparse::parsers::gelbooru {
 
 /// Headers the DAPI expects: a descriptive User-Agent. Credentials (api_key +
 /// user_id) are NOT headers — they ride as query params in the config, stamped by
-/// GelbooruParser::authenticate_context.
+/// ParserProfile::authenticate_context.
 Headers api_headers();
 
 /// The numeric id in a Gelbooru post/pool URL query ("...&id=12345"), if present.

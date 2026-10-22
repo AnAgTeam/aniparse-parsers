@@ -4,6 +4,7 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
+#include "aniparse/catalog/content/Catalog.hpp"
 #include "aniparse/Parser.hpp"
 
 namespace aniparse::parsers {
@@ -17,14 +18,29 @@ namespace aniparse::parsers {
  */
 class KitsuParser : public Parser {
 public:
+
 	ParserInfo info() const override;
 	std::string identifier() const override;
-	GetterSuggestionType suggest_getter(const ParsedUrl& url) const override;
-	ParserCompatibilities compatibilities() const override;
+	/**
+	 * @copydoc aniparse::Parser::suggest_getter
+	 */
+	GetterSuggestionResult suggest_getter(const ParsedUrl& url) const override;
 	void emplace_domains(EmplaceDomainsContext& context) const override;
-	void configure(ParserConfig& config) const override;
-	std::span<const std::string_view> mirrors() const override;
-	std::unique_ptr<MangaRootGetter> mangas_getter() const override;
+
+	/**
+	 * @copydoc Parser::scopes
+	 */
+	std::vector<CatalogScope> scope_descriptors() const override;
+protected:
+    /**
+     * @copydoc Parser::make_profile
+     */
+    std::unique_ptr<ParserProfile> make_profile(ProfileInfo info) const override;
+
+	/**
+	 * @copydoc Parser::make_catalog_getter
+	 */
+	std::unique_ptr<CatalogRootGetter> make_catalog_getter(CatalogScope scope) const override;
 };
 
 } // namespace aniparse::parsers

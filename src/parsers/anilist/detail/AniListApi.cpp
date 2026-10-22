@@ -33,7 +33,7 @@ namespace {
 	}
 
 	/// The cross-source anchor AniList knows: the MyAnimeList id it cross-references.
-	/// A manga-catalogue id — the work's anime is a different entry with unrelated
+	/// A manga-catalog id — the work's anime is a different entry with unrelated
 	/// ids, reachable through the Media relations, not by reusing this one. Absent
 	/// for entries MyAnimeList does not carry, and then nothing is emitted.
 	///

@@ -19,6 +19,7 @@ add_executable(aniparse-parsers-tests
 	"gelbooru/SearchTest.cpp"
 	"gelbooru/SuggestTest.cpp"
 	"anilist/CancelTest.cpp"
+	"CatalogIntegrationTest.cpp"
 )
 
 set_property(TARGET aniparse-parsers-tests PROPERTY CXX_STANDARD 23)
@@ -34,3 +35,7 @@ target_compile_definitions(aniparse-parsers-tests PRIVATE
 	ANIPARSE_PARSERS_TESTS_DIR="${CMAKE_CURRENT_LIST_DIR}")
 
 add_test(NAME aniparse-parsers-tests COMMAND aniparse-parsers-tests)
+
+if(ANIPARSE_PARSERS_WITH_DEMO)
+	target_compile_definitions(aniparse-parsers-tests PRIVATE ANIPARSE_TEST_WITH_DEMO=1)
+endif()

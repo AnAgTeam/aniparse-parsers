@@ -3,7 +3,8 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "aniparse/parsers/demo/DemoMangaRootGetter.hpp"
+#include "aniparse/catalog/content/Catalog.hpp"
+#include "aniparse/parsers/demo/DemoCatalogGetter.hpp"
 #include "aniparse/parsers/demo/DemoMangaGetter.hpp"
 #include "aniparse/parsers/demo/DemoData.hpp"
 
@@ -20,7 +21,7 @@ std::unique_ptr<MangaGetter> getter_for(const DemoTitle& t) {
 	return std::make_unique<DemoMangaGetter>(t.id, demo_preview(t));
 }
 
-/// Every distinct tag across the catalogue, in first-seen order — the demo's tag
+/// Every distinct tag across the catalog, in first-seen order — the demo's tag
 /// vocabulary, used both for the tag filter's options and for suggestions.
 std::vector<std::string> all_tags() {
 	std::vector<std::string> tags;
@@ -42,7 +43,7 @@ bool has_character(const DemoTitle& t, const std::string& name) {
 	return std::find(t.characters.begin(), t.characters.end(), name) != t.characters.end();
 }
 
-/// Every distinct character across the catalogue — the corpus suggest() completes
+/// Every distinct character across the catalog — the corpus suggest() completes
 /// for the open-vocabulary character axis (which is NOT enumerated in the support
 /// table, so it is discovered only through suggestions).
 std::vector<std::string> all_characters() {
@@ -58,7 +59,7 @@ std::vector<std::string> all_characters() {
 }
 
 /// Order a working set by the requested sort key (a proxy where the demo has no
-/// real metric for it). No sort requested = catalogue order.
+/// real metric for it). No sort requested = catalog order.
 void sort_titles(std::vector<const DemoTitle*>& items, const std::optional<SortOrder>& sort) {
 	if (!sort) {
 		return;
@@ -81,10 +82,10 @@ void sort_titles(std::vector<const DemoTitle*>& items, const std::optional<SortO
 
 /// Sort + page a working set into ready getters. Pagination is uniform with
 /// latest/search: honour filters.from / filters.limit and advance next_offset.
-PageResults<std::unique_ptr<MangaGetter>> page_of(
+PageResults<CatalogEntry> page_of(
     std::vector<const DemoTitle*> items, const GetFilters& filters) {
 	sort_titles(items, filters.sort);
-	PageResults<std::unique_ptr<MangaGetter>> out;
+	PageResults<CatalogEntry> out;
 	for (pageoff i = filters.from; i < static_cast<pageoff>(items.size()); ++i) {
 		if (out.results.size() >= filters.limit) {
 			break;
@@ -95,14 +96,14 @@ PageResults<std::unique_ptr<MangaGetter>> page_of(
 	return out;
 }
 
-/// Case-sensitive substring — enough for the demo's Cyrillic catalogue.
+/// Case-sensitive substring — enough for the demo's Cyrillic catalog.
 bool contains(std::string_view haystack, std::string_view needle) {
 	return needle.empty() || haystack.find(needle) != std::string_view::npos;
 }
 
 } // namespace
 
-NetworkRequestTask<SearchCompatibilities> DemoMangaRootGetter::search_support(
+NetworkRequestTask<SearchCompatibilities> DemoCatalogGetter::search_support_for(
     RequestorContext /*context*/) const {
 	const SortDescriptor both{ .ascending = true, .descending = true };
 	SupportedSorts sorts;
@@ -149,8 +150,8 @@ NetworkRequestTask<SearchCompatibilities> DemoMangaRootGetter::search_support(
 	};
 }
 
-MangaGetterRootCompatibilities DemoMangaRootGetter::latest_support() const noexcept {
-	MangaGetterRootCompatibilities out;
+CatalogLatestSupport DemoCatalogGetter::latest_support_for() const noexcept {
+	CatalogLatestSupport out;
 	const SortDescriptor both{ .ascending = true, .descending = true };
 	out.supported_sorts.emplace(std::string(sort_keys::popularity), both);
 	out.supported_sorts.emplace(std::string(sort_keys::rating), both);
@@ -160,7 +161,7 @@ MangaGetterRootCompatibilities DemoMangaRootGetter::latest_support() const noexc
 	return out;
 }
 
-NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> DemoMangaRootGetter::latest(
+NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::latest_items(
     RequestorContext /*context*/, GetFilters filters) const {
 	std::vector<const DemoTitle*> items;
 	for (const auto& t : catalog()) {
@@ -169,7 +170,7 @@ NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> DemoMangaRootGette
 	co_return page_of(std::move(items), filters);
 }
 
-NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> DemoMangaRootGetter::search(
+NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
     RequestorContext /*context*/, SearchRequestQuery query, GetFilters filters) const {
 	// Pull the structured filters we understand out of the query.
 	std::string title_needle = query.query;
@@ -244,7 +245,7 @@ NetworkRequestTask<PageResults<std::unique_ptr<MangaGetter>>> DemoMangaRootGette
 	co_return page_of(std::move(items), filters);
 }
 
-NetworkRequestTask<std::vector<SearchSuggestion>> DemoMangaRootGetter::suggest(
+NetworkRequestTask<std::vector<SearchSuggestion>> DemoCatalogGetter::suggest_items(
     RequestorContext /*context*/, std::string partial,
     std::optional<std::string> kind) const {
 	const bool want_titles     = !kind || *kind == search_keys::title;
@@ -289,8 +290,8 @@ NetworkRequestTask<std::vector<SearchSuggestion>> DemoMangaRootGetter::suggest(
 	co_return out;
 }
 
-NetworkRequestTask<std::unique_ptr<MangaGetter>> DemoMangaRootGetter::from_serialized(
-    SerializedGetterData data) const {
+NetworkRequestTask<CatalogEntry> DemoCatalogGetter::restore_entry(
+    SerializedGetterData data, MediaKind /*kind*/) const {
 	int id = 0;
 	const auto* first = data.url.data();
 	const auto* last  = first + data.url.size();

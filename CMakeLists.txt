@@ -27,11 +27,11 @@ add_library(aniparse-parsers STATIC
 	"src/parsers/DefaultParsers.cpp" "include/aniparse/parsers/DefaultParsers.hpp"
 	"src/parsers/anilist/detail/AniListApi.cpp" "include/aniparse/parsers/anilist/detail/AniListApi.hpp"
 	"src/parsers/anilist/AniListParser.cpp" "include/aniparse/parsers/anilist/AniListParser.hpp"
-	"src/parsers/anilist/AniListMangaRootGetter.cpp" "include/aniparse/parsers/anilist/AniListMangaRootGetter.hpp"
+	"src/parsers/anilist/AniListCatalogGetter.cpp" "include/aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 	"src/parsers/anilist/AniListMangaGetter.cpp" "include/aniparse/parsers/anilist/AniListMangaGetter.hpp"
 	"src/parsers/kitsu/detail/KitsuApi.cpp" "include/aniparse/parsers/kitsu/detail/KitsuApi.hpp"
 	"src/parsers/kitsu/KitsuParser.cpp" "include/aniparse/parsers/kitsu/KitsuParser.hpp"
-	"src/parsers/kitsu/KitsuMangaRootGetter.cpp" "include/aniparse/parsers/kitsu/KitsuMangaRootGetter.hpp"
+	"src/parsers/kitsu/KitsuCatalogGetter.cpp" "include/aniparse/parsers/kitsu/KitsuCatalogGetter.hpp"
 	"src/parsers/kitsu/KitsuMangaGetter.cpp" "include/aniparse/parsers/kitsu/KitsuMangaGetter.hpp"
 	# booru: the reusable engine toolkit (BooruEngine + generic getters + BooruParser
 	# + BooruSite) now lives in the core lib (libaniparse); here stay only the
@@ -56,7 +56,7 @@ if (ANIPARSE_PARSERS_WITH_DEMO)
 	target_sources(aniparse-parsers PRIVATE
 		"src/parsers/demo/DemoData.cpp" "include/aniparse/parsers/demo/DemoData.hpp"
 		"src/parsers/demo/DemoParser.cpp" "include/aniparse/parsers/demo/DemoParser.hpp"
-		"src/parsers/demo/DemoMangaRootGetter.cpp" "include/aniparse/parsers/demo/DemoMangaRootGetter.hpp"
+		"src/parsers/demo/DemoCatalogGetter.cpp" "include/aniparse/parsers/demo/DemoCatalogGetter.hpp"
 		"src/parsers/demo/DemoMangaGetter.cpp" "include/aniparse/parsers/demo/DemoMangaGetter.hpp"
 		"src/parsers/demo/DemoAssetClient.cpp" "include/aniparse/parsers/demo/DemoAssetClient.hpp"
 		"src/parsers/demo/DemoAssets.generated.cpp" "include/aniparse/parsers/demo/DemoAssets.hpp"

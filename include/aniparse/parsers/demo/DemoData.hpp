@@ -9,7 +9,7 @@
 #include <vector>
 
 /*
- * The demo source's static catalogue — a handful of original, fictional titles.
+ * The demo source's static catalog — a handful of original, fictional titles.
  * Nothing here is a real work: the titles, blurbs and artwork are invented so the
  * demo source is a complete, self-contained, non-infringing reading experience the
  * public build can ship. @see DemoParser
@@ -37,7 +37,7 @@ struct DemoRelation {
 	std::string title;  ///< The related work's title.
 };
 
-/// A single fictional title in the demo catalogue.
+/// A single fictional title in the demo catalog.
 struct DemoTitle {
 	int                       id;              ///< Stable numeric id (routing/serialize key).
 	std::string               slug;            ///< URL slug.
@@ -57,7 +57,7 @@ struct DemoTitle {
 	std::vector<DemoRelation> related;         ///< Declared related works.
 };
 
-/// The whole demo catalogue, browse order.
+/// The whole demo catalog, browse order.
 [[nodiscard]] const std::vector<DemoTitle>& catalog();
 
 /// Look up a title by its numeric id; nullptr when none matches.

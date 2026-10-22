@@ -18,7 +18,7 @@ struct DemoTitle;
 
 /**
  * @brief A single demo title: its metadata, its chapters and their (embedded) pages.
- * Serves the whole manga read path from the static catalogue — no request leaves
+ * Serves the whole manga read path from the static catalog — no request leaves
  * the process. @see DemoData
  */
 class DemoMangaGetter : public MangaGetter {
