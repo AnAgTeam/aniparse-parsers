@@ -77,22 +77,22 @@ Implement restoration for every durable identity the item getters emit.
 end-of-listing signal (there is no "has more" flag). See `page_of()` in
 `DemoCatalogGetter.cpp`.
 
-**The search vocabulary.** `search_support()` returns a `SearchCompatibilities`
+**The search vocabulary.** `search_support()` returns a `SearchCapabilities`
 declaring the filters/sorts the source accepts; `search()` reads them back off the
 query. The demo shows every shape:
 
 - **Sorts** — `SupportedSorts` (key → allowed directions).
-- **Free text** — `TextQuery` (the `title` axis).
-- **Enumerated, excludable** — the `tag` axis is an `ItemSelection` whose options set
-  `exclusive = true`, so a tag can be *required* or *forbidden*. Each key equals a
+- **Free text** — `TextCapabilities` (the `title` axis).
+- **Enumerated, excludable** — the `tag` axis is a `SelectionCapabilities` with
+  `supports_exclusion = true`, so a tag can be *required* or *forbidden*. Each key equals a
   `Tag::ref`, so a tag tapped on a card round-trips straight back into a query.
 - **Enumerated, plain** — the `status` axis (ongoing / released), no exclusion.
-- **Open-vocabulary** — the `character` axis is an **empty** `ItemSelection`: its
+- **Open-vocabulary** — the `character` axis is a `SelectionCapabilities` with `open_vocabulary = true`: its
   tokens are *not* listed here. A consumer discovers them through `suggest()` and the
   chosen token round-trips back in. This is the pattern for an axis too large to
   enumerate (every tag on a booru, every character).
-- **Ranges** — `pages` is a **closed** `IntInterval{1, 30}` (declares its own bounds);
-  `year` is an **open** `IntInterval{}` (any value).
+- **Ranges** — `pages` is an `IntIntervalCapabilities{.min = 1, .max = 30}` (declares its own bounds);
+  `year` is an unbounded `IntIntervalCapabilities{}` (any value).
 
 **`suggest()`** completes tokens for a partial input, narrowed by an optional `kind`
 (a search key). The demo completes titles, tags and characters — the last being the

@@ -76,18 +76,18 @@ namespace {
 	}
 
 	/// Collect the selected genre tokens (each token IS the genre string AniList
-	/// filters by) from a query's "genres" ItemSelection into a JSON array.
-	boost::json::array selected_genres(const SearchItems& filters) {
+	/// filters by) from a query's "genres" SelectionValue into a JSON array.
+	boost::json::array selected_genres(const SearchFilters& filters) {
 		boost::json::array genres;
 		auto entry = filters.find(filter_key_genres);
 		if (entry == filters.end()) {
 			return genres;
 		}
-		const ItemSelection* selection = std::get_if<ItemSelection>(&entry->second);
+		const SelectionValue* selection = std::get_if<SelectionValue>(&entry->second);
 		if (!selection) {
 			return genres;
 		}
-		for (const auto& [token, item] : *selection) {
+		for (const auto& token : selection->included) {
 			if (!token.empty()) {
 				genres.emplace_back(boost::json::string(token));
 			}
@@ -100,17 +100,17 @@ namespace {
 	/// collected off another source drops straight into the query. Empty when the
 	/// caller does not use the key; nullopt when a token is not an id at all — that
 	/// is a caller bug, and reporting it beats quietly searching for something else.
-	std::optional<boost::json::array> selected_ids(const SearchItems& filters, std::string_view key) {
+	std::optional<boost::json::array> selected_ids(const SearchFilters& filters, std::string_view key) {
 		boost::json::array ids;
 		auto entry = filters.find(key);
 		if (entry == filters.end()) {
 			return ids;
 		}
-		const ItemSelection* selection = std::get_if<ItemSelection>(&entry->second);
+		const SelectionValue* selection = std::get_if<SelectionValue>(&entry->second);
 		if (!selection) {
 			return ids;
 		}
-		for (const auto& [token, item] : *selection) {
+		for (const auto& token : selection->included) {
 			int id          = 0;
 			const char* end = token.data() + token.size();
 			auto [stop, ec] = std::from_chars(token.data(), end, id);
@@ -158,18 +158,18 @@ namespace {
 	}
 } // namespace
 
-NetworkRequestTask<SearchCompatibilities> AniListCatalogGetter::search_support_for(RequestorContext context) const {
+NetworkRequestTask<SearchCapabilities> AniListCatalogGetter::search_support_for(RequestorContext context) const {
 	// Genres come from the live GenreCollection; sorts are static. (Caching the
 	// fetched option catalog would spare the per-call fetch.)
-	SearchItems filters;
+	SupportedSearchFilters filters;
 
 	// Identity lookups, declared without a fetch: ids are not an enumerable option
 	// set, so both axes carry an open vocabulary (any token is a candidate id).
 	// anilist_id is the mandatory own-vocabulary lookup — a consumer holding an
 	// AniList id and no getter has no other way in. mal_id is the bonus: AniList is
 	// one of the few sources that cross-reference a foreign catalog.
-	filters.emplace(std::string(search_keys::anilist_id), ItemSelection{});
-	filters.emplace(std::string(search_keys::mal_id), ItemSelection{});
+	filters.emplace(std::string(search_keys::anilist_id), SelectionCapabilities{.open_vocabulary = true});
+	filters.emplace(std::string(search_keys::mal_id), SelectionCapabilities{.open_vocabulary = true});
 
 	PostRequest request = {
 	    .url  = std::string(anilist::get_api_base(context)),
@@ -189,7 +189,7 @@ NetworkRequestTask<SearchCompatibilities> AniListCatalogGetter::search_support_f
 	else {
 		const boost::json::object* data = anilist::graphql_data(*json_result);
 		if (const boost::json::array* genres = aniparse::json::array_field(data, "GenreCollection")) {
-			ItemSelection selection;
+			SelectionCapabilities selection;
 			for (const boost::json::value& genre : *genres) {
 				const boost::json::string* name = genre.if_string();
 				if (!name || name->empty()) {
@@ -198,15 +198,15 @@ NetworkRequestTask<SearchCompatibilities> AniListCatalogGetter::search_support_f
 				std::string label(name->c_str(), name->size());
 				// Token equals the genre string: AniList filters genre_in by name,
 				// so the option round-trips straight back into search().
-				selection.emplace(label, ItemSelectionValue{ .name = label, .exclusive = false });
+				selection.options.emplace(label, SelectionOption{ .name = label, .supports_exclusion = false });
 			}
-			if (!selection.empty()) {
+			if (!selection.options.empty()) {
 				filters.emplace(std::string(filter_key_genres), std::move(selection));
 			}
 		}
 	}
 
-	co_return SearchCompatibilities{
+	co_return SearchCapabilities{
 	    .supported_filters = std::move(filters),
 	    .supported_sorts   = supported_manga_sorts(),
 	};

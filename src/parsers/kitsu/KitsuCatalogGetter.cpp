@@ -74,17 +74,17 @@ namespace {
 	/// key. Nullopt when a token is not a positive integer: every vocabulary Kitsu maps
 	/// is numeric, and a token that is not one is a caller bug worth reporting, never a
 	/// token to quietly drop (a dropped lookup returns a plausible wrong page).
-	std::optional<std::string> selected_ids(const SearchItems& filters, std::string_view key) {
+	std::optional<std::string> selected_ids(const SearchFilters& filters, std::string_view key) {
 		auto entry = filters.find(key);
 		if (entry == filters.end()) {
 			return std::string{};
 		}
-		const ItemSelection* selection = std::get_if<ItemSelection>(&entry->second);
+		const SelectionValue* selection = std::get_if<SelectionValue>(&entry->second);
 		if (!selection) {
 			return std::string{};
 		}
 		std::string joined;
-		for (const auto& [token, item] : *selection) {
+		for (const auto& token : selection->included) {
 			const bool numeric = !token.empty() && std::all_of(token.begin(), token.end(),
 			    [](unsigned char c) { return std::isdigit(c) != 0; });
 			if (!numeric) {
@@ -150,21 +150,21 @@ namespace {
 	}
 } // namespace
 
-NetworkRequestTask<SearchCompatibilities> KitsuCatalogGetter::search_support_for(RequestorContext) const {
+NetworkRequestTask<SearchCapabilities> KitsuCatalogGetter::search_support_for(RequestorContext) const {
 	// Sorts are static. Categories are a large taxonomy (thousands of paged
 	// entries); enumerating them as filter options is deferred — a real impl
 	// would page + cache them (a source with an enumerable catalog would cache it).
-	SearchItems filters;
+	SupportedSearchFilters filters;
 	// kitsu_id is the mandatory own-vocabulary lookup: Kitsu ids are what this source
 	// hands out in other sources' ExternalIds, and a consumer holding one and no getter
 	// has no other way back in. mal_id/anilist_id are the bonus — Kitsu maps both, so a
 	// MAL id picked up anywhere else opens the item here (@see /mappings).
 	// Open vocabularies: any token is a candidate id, resolved in one request.
-	filters.emplace(std::string(search_keys::kitsu_id),   ItemSelection{});
-	filters.emplace(std::string(search_keys::mal_id),     ItemSelection{});
-	filters.emplace(std::string(search_keys::anilist_id), ItemSelection{});
+	filters.emplace(std::string(search_keys::kitsu_id),   SelectionCapabilities{.open_vocabulary = true});
+	filters.emplace(std::string(search_keys::mal_id),     SelectionCapabilities{.open_vocabulary = true});
+	filters.emplace(std::string(search_keys::anilist_id), SelectionCapabilities{.open_vocabulary = true});
 
-	co_return SearchCompatibilities{
+	co_return SearchCapabilities{
 	    .supported_filters = std::move(filters),
 	    .supported_sorts   = supported_manga_sorts(),
 	};

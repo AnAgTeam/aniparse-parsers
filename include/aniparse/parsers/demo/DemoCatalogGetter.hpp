@@ -21,7 +21,7 @@ protected:
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::search_support_for
 	 */
-	NetworkRequestTask<SearchCompatibilities> search_support_for(RequestorContext context) const override;
+	NetworkRequestTask<SearchCapabilities> search_support_for(RequestorContext context) const override;
 
 	/**
 	 * @copydoc aniparse::CatalogRootGetter::latest_items

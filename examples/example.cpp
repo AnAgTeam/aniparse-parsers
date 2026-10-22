@@ -225,7 +225,7 @@ static coro::task<void> showcase_identity(ParserStore& store, RequestorContext b
 	SearchRequestQuery query;
 	query.filters.emplace(
 	    std::string(search_keys::mal_id),
-	    ItemSelection{ { mal_id, ItemSelectionValue{ .name = mal_id, .exclusive = false } } });
+	    SelectionValue{ .included = {mal_id} });
 
 	auto found = co_await root->search(context, query, GetFilters{ .from = 0, .limit = 3 });
 	if (!found) {

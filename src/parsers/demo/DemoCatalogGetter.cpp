@@ -103,7 +103,7 @@ bool contains(std::string_view haystack, std::string_view needle) {
 
 } // namespace
 
-NetworkRequestTask<SearchCompatibilities> DemoCatalogGetter::search_support_for(
+NetworkRequestTask<SearchCapabilities> DemoCatalogGetter::search_support_for(
     RequestorContext /*context*/) const {
 	const SortDescriptor both{ .ascending = true, .descending = true };
 	SupportedSorts sorts;
@@ -112,34 +112,34 @@ NetworkRequestTask<SearchCompatibilities> DemoCatalogGetter::search_support_for(
 	sorts.emplace(std::string(sort_keys::release_time), both);
 	sorts.emplace(std::string(sort_keys::title), both);
 
-	SearchItems filters;
+	SupportedSearchFilters filters;
 	// Title free-text.
-	filters.emplace(std::string(search_keys::title), TextQuery{});
-	// Tags as an ENUMERATED selection, each option EXCLUDABLE (exclusive = true): a
+	filters.emplace(std::string(search_keys::title), TextCapabilities{});
+	// Tags as an ENUMERATED selection, exclusion supported by the axis: a
 	// tag can be required or forbidden. Each key equals a Tag::ref, so a tag tapped
 	// on a card round-trips straight back into a query.
-	ItemSelection tags;
+	SelectionCapabilities tags{.supports_exclusion = true};
 	for (const auto& tag : all_tags()) {
-		tags.emplace(tag, ItemSelectionValue{ .name = tag, .exclusive = true });
+		tags.options.emplace(tag, SelectionOption{ .name = tag });
 	}
 	filters.emplace(std::string(search_keys::tag), std::move(tags));
 	// Publication status — an enumerated selection, no exclusion.
-	ItemSelection status;
-	status.emplace(std::string(aired_status_ongoing),  ItemSelectionValue{ .name = "Онгоинг",  .exclusive = false });
-	status.emplace(std::string(aired_status_released), ItemSelectionValue{ .name = "Завершён", .exclusive = false });
+	SelectionCapabilities status;
+	status.options.emplace(std::string(aired_status_ongoing),  SelectionOption{ .name = "Онгоинг",  .supports_exclusion = false });
+	status.options.emplace(std::string(aired_status_released), SelectionOption{ .name = "Завершён", .supports_exclusion = false });
 	filters.emplace(std::string(search_keys::status), std::move(status));
-	// An OPEN-VOCABULARY selection: declared empty, so its tokens are not enumerated
+	// An OPEN-VOCABULARY selection: explicitly open, with no enumerated tokens
 	// here — a consumer discovers them through suggest() with this kind, and the
 	// chosen token round-trips back into the query. @see suggest
-	filters.emplace(std::string(search_keys::character), ItemSelection{});
+	filters.emplace(std::string(search_keys::character), SelectionCapabilities{.open_vocabulary = true});
 	// Two ranges, one CLOSED and one OPEN: chapter count is bounded [1, 30] (the
 	// interval declares its own limits), while year is unbounded (an empty interval —
 	// any value accepted).
 	filters.emplace(std::string(search_keys::pages),
-	                IntInterval{ .from = 1, .to = 30 });
-	filters.emplace(std::string(search_keys::year), IntInterval{});
+	                IntIntervalCapabilities{ .min = 1, .max = 30 });
+	filters.emplace(std::string(search_keys::year), IntIntervalCapabilities{});
 
-	co_return SearchCompatibilities{
+	co_return SearchCapabilities{
 	    .supported_filters          = std::move(filters),
 	    .supported_sorts            = std::move(sorts),
 	    .compatibilities            = compatibilities_flags::supports_suggestions
@@ -179,17 +179,17 @@ NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
 			title_needle = tq->text;
 		}
 	}
-	auto selection = [&](std::string_view key) -> const ItemSelection* {
+	auto selection = [&](std::string_view key) -> const SelectionValue* {
 		auto it = query.filters.find(std::string(key));
-		return it != query.filters.end() ? std::get_if<ItemSelection>(&it->second) : nullptr;
+		return it != query.filters.end() ? std::get_if<SelectionValue>(&it->second) : nullptr;
 	};
 	auto interval = [&](std::string_view key) -> const IntInterval* {
 		auto it = query.filters.find(std::string(key));
 		return it != query.filters.end() ? std::get_if<IntInterval>(&it->second) : nullptr;
 	};
-	const ItemSelection* tag_sel       = selection(search_keys::tag);
-	const ItemSelection* status_sel    = selection(search_keys::status);
-	const ItemSelection* character_sel = selection(search_keys::character);
+	const SelectionValue* tag_sel       = selection(search_keys::tag);
+	const SelectionValue* status_sel    = selection(search_keys::status);
+	const SelectionValue* character_sel = selection(search_keys::character);
 	const IntInterval*   year          = interval(search_keys::year);
 	const IntInterval*   pages         = interval(search_keys::pages);
 
@@ -206,24 +206,17 @@ NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
 		// forbidden (exclusive == true). A title must carry at least one required tag
 		// (when any are named) and none of the forbidden ones.
 		if (tag_sel && !tag_sel->empty()) {
-			bool has_required = false, wants_required = false, hits_forbidden = false;
-			for (const auto& [token, opt] : *tag_sel) {
-				if (opt.exclusive) {
-					hits_forbidden |= has_tag(t, token);
-				} else {
-					wants_required = true;
-					has_required |= has_tag(t, token);
-				}
-			}
-			if (hits_forbidden || (wants_required && !has_required)) {
-				continue;
-			}
-		}
+            const bool forbidden = std::any_of(tag_sel->excluded.begin(), tag_sel->excluded.end(),
+                [&](const auto& token) { return has_tag(t, token); });
+            const bool included = tag_sel->included.empty() || std::any_of(
+                tag_sel->included.begin(), tag_sel->included.end(),
+                [&](const auto& token) { return has_tag(t, token); });
+            if (forbidden || !included) continue;
+        }
 		// Characters: an open-vocabulary include — any selected character matches.
 		if (character_sel && !character_sel->empty()) {
 			bool any = false;
-			for (const auto& [token, opt] : *character_sel) {
-				(void)opt;
+			for (const auto& token : character_sel->included) {
 				if (has_character(t, token)) { any = true; break; }
 			}
 			if (!any) {
@@ -232,7 +225,7 @@ NetworkRequestTask<PageResults<CatalogEntry>> DemoCatalogGetter::search_items(
 		}
 		if (status_sel && !status_sel->empty()) {
 			const std::string want(t.ongoing ? aired_status_ongoing : aired_status_released);
-			if (!status_sel->contains(want)) {
+			if (std::find(status_sel->included.begin(), status_sel->included.end(), want) == status_sel->included.end()) {
 				continue;
 			}
 		}

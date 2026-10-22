@@ -60,11 +60,11 @@ namespace {
 
 		bool supports_pools() const noexcept override { return true; }
 
-		SearchCompatibilities search_support() const override {
+		SearchCapabilities search_support() const override {
 			// Tags are open-vocabulary free text, so no enumerable filter set is
 			// advertised; only the mappable sorts. Autocomplete is offered and can
 			// narrow to the artist axis (Danbooru's dedicated search[type]=artist).
-			return SearchCompatibilities{
+			return SearchCapabilities{
 			    .supported_sorts = supported_sorts(),
 			    .compatibilities = compatibilities_flags::default_flags
 			                     | compatibilities_flags::supports_suggestions,
