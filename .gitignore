@@ -7,3 +7,6 @@
 *.log
 /cache/
 .DS_Store
+
+# JetBrains project settings
+.idea/
