@@ -114,7 +114,7 @@ RequestTask<SearchCapabilities> DemoCatalogGetter::load_search_capabilities_for(
 
 	SupportedSearchFilters filters;
 	// Title free-text.
-	filters.emplace(std::string(search_keys::title), TextCapabilities{});
+	filters.emplace(std::string(search_keys::title), SearchFilterInfo{.name = "Название", .capabilities = TextCapabilities{}});
 	// Tags as an ENUMERATED selection, exclusion supported by the axis: a
 	// tag can be required or forbidden. Each key equals a Tag::ref, so a tag tapped
 	// on a card round-trips straight back into a query.
@@ -122,22 +122,22 @@ RequestTask<SearchCapabilities> DemoCatalogGetter::load_search_capabilities_for(
 	for (const auto& tag : all_tags()) {
 		tags.options.emplace(tag, SelectionOption{ .name = tag });
 	}
-	filters.emplace(std::string(search_keys::tag), std::move(tags));
+	filters.emplace(std::string(search_keys::tag), SearchFilterInfo{.capabilities = std::move(tags)});
 	// Publication status — an enumerated selection, no exclusion.
 	SelectionCapabilities status;
 	status.options.emplace(std::string(aired_status_ongoing),  SelectionOption{ .name = "Онгоинг",  .supports_exclusion = false });
 	status.options.emplace(std::string(aired_status_released), SelectionOption{ .name = "Завершён", .supports_exclusion = false });
-	filters.emplace(std::string(search_keys::status), std::move(status));
+	filters.emplace(std::string(search_keys::status), SearchFilterInfo{.capabilities = std::move(status)});
 	// An OPEN-VOCABULARY selection: explicitly open, with no enumerated tokens
 	// here — a consumer discovers them through suggest() with this kind, and the
 	// chosen token round-trips back into the query. @see suggest
-	filters.emplace(std::string(search_keys::character), SelectionCapabilities{.open_vocabulary = true});
+	filters.emplace(std::string(search_keys::character), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
 	// Two ranges, one CLOSED and one OPEN: chapter count is bounded [1, 30] (the
 	// interval declares its own limits), while year is unbounded (an empty interval —
 	// any value accepted).
 	filters.emplace(std::string(search_keys::pages),
-	                IntIntervalCapabilities{ .min = 1, .max = 30 });
-	filters.emplace(std::string(search_keys::year), IntIntervalCapabilities{});
+	                SearchFilterInfo{.capabilities = IntIntervalCapabilities{ .min = 1, .max = 30 }});
+	filters.emplace(std::string(search_keys::year), SearchFilterInfo{.capabilities = IntIntervalCapabilities{}});
 
 	co_return SearchCapabilities{
 	    .supported_filters          = std::move(filters),

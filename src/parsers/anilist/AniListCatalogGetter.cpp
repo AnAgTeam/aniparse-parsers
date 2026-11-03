@@ -169,8 +169,8 @@ RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_f
 	// anilist_id is the mandatory own-vocabulary lookup — a consumer holding an
 	// AniList id and no getter has no other way in. mal_id is the bonus: AniList is
 	// one of the few sources that cross-reference a foreign catalog.
-	filters.emplace(std::string(search_keys::anilist_id), SelectionCapabilities{.open_vocabulary = true});
-	filters.emplace(std::string(search_keys::mal_id), SelectionCapabilities{.open_vocabulary = true});
+	filters.emplace(std::string(search_keys::anilist_id), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
+	filters.emplace(std::string(search_keys::mal_id), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
 
 	PostRequest request = {
 	    .url  = std::string(anilist::get_api_base(context)),
@@ -202,7 +202,7 @@ RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_f
 				selection.options.emplace(label, SelectionOption{ .name = label, .supports_exclusion = false });
 			}
 			if (!selection.options.empty()) {
-				filters.emplace(std::string(filter_key_genres), std::move(selection));
+				filters.emplace(std::string(filter_key_genres), SearchFilterInfo{.capabilities = std::move(selection)});
 			}
 		}
 	}

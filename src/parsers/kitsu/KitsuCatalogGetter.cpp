@@ -160,9 +160,9 @@ RequestTask<SearchCapabilities> KitsuCatalogGetter::load_search_capabilities_for
 	// has no other way back in. mal_id/anilist_id are the bonus — Kitsu maps both, so a
 	// MAL id picked up anywhere else opens the item here (@see /mappings).
 	// Open vocabularies: any token is a candidate id, resolved in one request.
-	filters.emplace(std::string(search_keys::kitsu_id),   SelectionCapabilities{.open_vocabulary = true});
-	filters.emplace(std::string(search_keys::mal_id),     SelectionCapabilities{.open_vocabulary = true});
-	filters.emplace(std::string(search_keys::anilist_id), SelectionCapabilities{.open_vocabulary = true});
+	filters.emplace(std::string(search_keys::kitsu_id),   SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
+	filters.emplace(std::string(search_keys::mal_id),     SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
+	filters.emplace(std::string(search_keys::anilist_id), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
 
 	co_return SearchCapabilities{
 	    .supported_filters = std::move(filters),
