@@ -6,6 +6,7 @@
 #pragma once
 #include "aniparse/net/Headers.hpp"
 #include "aniparse/manga/MangaGetter.hpp"
+#include "aniparse/anime/AnimeInfo.hpp"
 
 #include <boost/json.hpp>
 
@@ -46,7 +47,7 @@ const boost::json::object* graphql_data(const boost::json::value& envelope);
 /// "errors" array. Surfaces a 200-with-errors GraphQL failure (bad id/query).
 std::string graphql_error(const boost::json::value& envelope);
 
-/// The numeric media id in an AniList URL path ("/manga/105778/slug"), if any.
+/// The numeric media id in an AniList anime or manga URL path, if any.
 std::optional<int> extract_media_id(std::string_view path);
 
 /// Display title of a Media object: english, else romaji, else native.
@@ -59,5 +60,11 @@ MangaInfo media_to_preview(const boost::json::object& media);
 /// Map a full AniList Media object to MangaInfo (description/genres/tags/staff/
 /// rating/status/chapters/cover).
 MangaInfo media_to_info(const boost::json::object& media);
+
+/// Map an anime listing card, retaining its source identity and common metadata.
+AnimeInfo anime_to_preview(const boost::json::object& media);
+
+/// Map full anime metadata, including episode count, duration and broadcast season.
+AnimeInfo anime_to_info(const boost::json::object& media);
 
 } // namespace aniparse::parsers::anilist

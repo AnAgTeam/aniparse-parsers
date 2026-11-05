@@ -15,7 +15,7 @@ namespace aniparse::parsers {
  * @brief One-manga getter for Kitsu. Identity is the URL ref — a numeric id or a
  * slug — round-tripped through serialize().
  *
- * info()/preview_info() are the implemented surface; chapters and pages fall to
+ * load_info()/preview_info() are the implemented surface; chapters and pages fall to
  * the base NotImplemented defaults, as Kitsu hosts no chapter content.
  */
 class KitsuMangaGetter : public MangaGetter {
@@ -31,6 +31,9 @@ public:
 	[[nodiscard]] std::optional<MangaInfo> preview_info() const noexcept override;
 
 	RequestTask<MangaInfo> load_info(RequestContext context) const override;
+
+	RequestTask<PageResults<RelatedWork>> load_related(
+	    RequestContext context, GetFilters filters) const override;
 
 	RequestTask<PageResults<MangaPage>> load_chapter_pages(
 	    RequestContext context,

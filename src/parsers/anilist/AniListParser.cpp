@@ -22,18 +22,15 @@ std::string AniListParser::identifier() const {
 }
 
 std::optional<std::string> AniListParser::suggest_catalog(const ParsedUrl& url) const {
-	// AniList serves both /anime/ and /manga/ under one host; this parser handles
-	// the manga catalog, so only manga URLs are ours.
-	return url.path().find("/manga/") != std::string_view::npos
-	           ? std::optional<std::string>{"main"}
-	           : std::nullopt;
+    return (url.path().starts_with("/manga/") || url.path().starts_with("/anime/"))
+        && anilist::extract_media_id(url.path()) ? std::optional<std::string>{"main"} : std::nullopt;
 }
 
 std::vector<CatalogInfo> AniListParser::catalog_descriptors() const {
 	return { CatalogInfo{
 	    .id = "main",
 	    .name = info().name,
-	    .kinds = catalog_kinds::manga,
+	    .kinds = catalog_kinds::manga | catalog_kinds::anime,
 	    .capabilities = {
 	        .reading = false,
 	        .watching = false,

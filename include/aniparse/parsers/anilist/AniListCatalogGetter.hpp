@@ -10,8 +10,10 @@
 namespace aniparse::parsers {
 
 /**
- * @brief Root manga getter for AniList: search, latest, and URL routing over the
- * GraphQL Page/Media API. Stateless — one instance serves every request.
+ * @brief AniList catalog search, latest listings and durable media routing.
+ *
+ * AniList supplies one mixed anime/manga catalog.
+ * Instances are immutable and support concurrent requests.
  */
 class AniListCatalogGetter : public CatalogRootGetter {
 public:

@@ -5,7 +5,7 @@
  *
  * Live demo of the example parsers against their real public APIs: registers
  * AniList + Kitsu, searches each, prints the top result's details, and shows URL
- * routing. Both are public metadata sources — they catalog manga but host no
+ * routing. Both are public metadata sources — they catalog anime and manga but host no
  * chapter content, so the reading path is intentionally unimplemented.
  * Needs network reachability to graphql.anilist.co and kitsu.io.
  */
@@ -187,17 +187,20 @@ static coro::task<void> showcase(ParserStore& store, std::shared_ptr<const Runti
 	std::println("  total matches: {}", found->total_count);
 	for (const auto& item : found->results) {
 		// preview_info() is the free, synchronous accessor — no context, no request.
-		if (auto preview = item.item.manga->preview_info()) {
-			std::println("   - {} / {}", preview->common.title, preview->common.canonical_title.value_or("-"));
+		if (auto preview = item.item.preview_info()) {
+			std::println("   - {} / {}", preview->title, preview->canonical_title.value_or("-"));
 		}
 	}
 	if (!found->results.empty()) {
 		std::println("  -- details of top hit --");
-		if (auto info = co_await found->results.front().item.manga->load_info(context)) {
-			print_info(*info);
-		} else {
-			std::println("  info failed: {}", error_line(info.error()));
-		}
+        const auto& entry = found->results.front().item;
+        if (entry.anime) {
+            if (auto info = co_await entry.anime->load_info(context))
+                std::println("  anime: {} ({} episodes)", info->common.title, info->total_episodes.value_or(0));
+            else std::println("  info failed: {}", error_line(info.error()));
+        } else if (auto info = co_await entry.manga->load_info(context)) {
+            print_info(*info);
+        } else std::println("  info failed: {}", error_line(info.error()));
 	}
 	std::println("");
 }
@@ -223,6 +226,8 @@ static coro::task<void> showcase_identity(ParserStore& store, std::shared_ptr<co
 
 	std::println("== AniList : lookup by MyAnimeList manga id {} ==", mal_id);
 	SearchRequestQuery query;
+    // MAL numeric IDs are scoped by medium; restrict this manga lookup explicitly.
+    query.filters.emplace("media_type", SelectionValue{.included = {"MANGA"}});
 	query.filters.emplace(
 	    std::string(search_keys::mal_id),
 	    SelectionValue{ .included = {mal_id} });

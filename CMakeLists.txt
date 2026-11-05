@@ -33,6 +33,10 @@ add_library(aniparse-parsers STATIC
 	"src/parsers/kitsu/KitsuParser.cpp" "include/aniparse/parsers/kitsu/KitsuParser.hpp"
 	"src/parsers/kitsu/KitsuCatalogGetter.cpp" "include/aniparse/parsers/kitsu/KitsuCatalogGetter.hpp"
 	"src/parsers/kitsu/KitsuMangaGetter.cpp" "include/aniparse/parsers/kitsu/KitsuMangaGetter.hpp"
+	"src/parsers/anilist/AniListAnimeGetter.cpp" "include/aniparse/parsers/anilist/AniListAnimeGetter.hpp"
+	"src/parsers/anilist/detail/AniListMedia.cpp" "include/aniparse/parsers/anilist/detail/AniListMedia.hpp"
+	"src/parsers/kitsu/KitsuAnimeGetter.cpp" "include/aniparse/parsers/kitsu/KitsuAnimeGetter.hpp"
+	"src/parsers/kitsu/detail/KitsuMedia.cpp" "include/aniparse/parsers/kitsu/detail/KitsuMedia.hpp"
 	# booru: the reusable engine toolkit (BooruEngine + generic getters + BooruParser
 	# + BooruSite) now lives in the core lib (libaniparse); here stay only the
 	# concrete per-site engines and their descriptors.

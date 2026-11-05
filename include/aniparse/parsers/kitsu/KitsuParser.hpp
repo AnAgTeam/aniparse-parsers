@@ -10,11 +10,10 @@
 namespace aniparse::parsers {
 
 /**
- * @brief Kitsu (kitsu.io) — a public JSON:API metadata source.
+ * @brief Kitsu metadata source for anime and manga.
  *
- * A showcase parser alongside AniList, exercising the library's JSON:API
- * shape (offset pagination, sideloaded relationships). Metadata only: Kitsu
- * hosts no chapter content, so the reading path stays unimplemented.
+ * Separate anime and manga catalogs share one request profile.
+ * Reading and playback content are not hosted by this source.
  */
 class KitsuParser : public Parser {
 public:

@@ -12,10 +12,29 @@
 #include <boost/json.hpp>
 
 #include <array>
+#include <charconv>
+#include <type_traits>
 
 namespace aniparse::parsers::anilist {
 
 namespace {
+    std::optional<ModelDate> release_date(const boost::json::object& media) {
+        const auto* date = aniparse::json::object_field(media, "startDate");
+        auto year = aniparse::json::integer(date, "year");
+        auto month = aniparse::json::integer(date, "month");
+        auto day = aniparse::json::integer(date, "day");
+        auto precision = DatePrecision::Day;
+        if (year <= 0 || year > int(std::chrono::year::max())) return std::nullopt;
+        if (month == 0) { month = 1; precision = DatePrecision::Year; }
+        else if (day == 0) precision = DatePrecision::Month;
+        if (day == 0) day = 1;
+        if (month < 1 || month > 12 || day < 1 || day > 31) return std::nullopt;
+        const std::chrono::year_month_day value{std::chrono::year(static_cast<int>(year)),
+            std::chrono::month(static_cast<unsigned>(month)), std::chrono::day(static_cast<unsigned>(day))};
+        if (!value.ok()) return std::nullopt;
+        return ModelDate{.time = std::chrono::sys_days(value), .precision = precision};
+    }
+
 	/// Map an AniList MediaStatus to the model's canonical aired-status name.
 	/// RELEASING/HIATUS read as ongoing; NOT_YET_RELEASED as announced; FINISHED
 	/// as released; CANCELLED (and anything unknown) falls through to Other.
@@ -32,28 +51,23 @@ namespace {
 		return AiredStatus{};
 	}
 
-	/// The cross-source anchor AniList knows: the MyAnimeList id it cross-references.
-	/// A manga-catalog id — the work's anime is a different entry with unrelated
-	/// ids, reachable through the Media relations, not by reusing this one. Absent
-	/// for entries MyAnimeList does not carry, and then nothing is emitted.
-	///
-	/// AniList's own id is deliberately NOT emitted: an ExternalId says where else
-	/// this item lives, and "this AniList item is also on AniList" says nothing. The
-	/// id is already MangaInfo::id, and a consumer that needs to reopen the item holds
-	/// the getter's serialize() handle, which is the identity that survives a restart.
-	void set_external_ids(MangaInfo& info, const boost::json::object& media) {
+    // MyAnimeList IDs refer to the same medium as this entry. Adaptation IDs
+    // belong to RelatedWork, never to this item's external identity list.
+	template<class Info>
+	void set_external_ids(Info& info, const boost::json::object& media) {
 		namespace json = aniparse::json;
 
 		if (long mal = static_cast<long>(json::integer(media, "idMal")); mal > 0) {
 			info.common.external_ids.push_back(ExternalId{
 			    .ns   = std::string(id_namespaces::mal),
-			    .kind = MediaKind::Manga,
+			    .kind = std::is_same_v<Info, AnimeInfo> ? MediaKind::Anime : MediaKind::Manga,
 			    .id   = std::to_string(mal),
 			});
 		}
 	}
 
-	void set_titles(MangaInfo& info, const boost::json::object& media) {
+	template<class Info>
+	void set_titles(Info& info, const boost::json::object& media) {
 		const auto* titles = aniparse::json::object_field(media, "title");
 		std::string canonical = aniparse::json::str(titles, "romaji");
 		if (canonical.empty()) {
@@ -74,7 +88,8 @@ namespace {
 		}
 	}
 
-	void set_cover(MangaInfo& info, const boost::json::object& media, std::string_view preferred_size) {
+	template<class Info>
+	void set_cover(Info& info, const boost::json::object& media, std::string_view preferred_size) {
 		const auto* cover = aniparse::json::object_field(media, "coverImage");
 		if (!cover) {
 			return;
@@ -145,10 +160,13 @@ std::string graphql_error(const boost::json::value& envelope) {
 }
 
 std::optional<int> extract_media_id(std::string_view path) {
-	if (auto id = numeric_after(path, "/manga/")) {
-		return static_cast<int>(*id);
-	}
-	return std::nullopt;
+    if (!path.starts_with("/manga/") && !path.starts_with("/anime/")) return std::nullopt;
+    auto token = segment_after(path, path.starts_with("/anime/") ? "/anime/" : "/manga/");
+    if (!token) return std::nullopt;
+    int id = 0;
+    const auto [end, ec] = std::from_chars(token->data(), token->data() + token->size(), id);
+    if (ec != std::errc{} || end != token->data() + token->size() || id <= 0) return std::nullopt;
+    return id;
 }
 
 std::string display_title(const boost::json::object& media) {
@@ -165,8 +183,10 @@ std::string display_title(const boost::json::object& media) {
 	return aniparse::json::str(*title, "native");
 }
 
-MangaInfo media_to_preview(const boost::json::object& media) {
-	MangaInfo info;
+namespace {
+template<class Info>
+Info make_preview(const boost::json::object& media) {
+	Info info;
 	if (const auto id = aniparse::json::integer(media, "id"); id > 0) {
 		info.id = std::to_string(id);
 	}
@@ -177,10 +197,11 @@ MangaInfo media_to_preview(const boost::json::object& media) {
 	return info;
 }
 
-MangaInfo media_to_info(const boost::json::object& media) {
+template<class Info>
+Info make_info(const boost::json::object& media) {
 	namespace json = aniparse::json;
 
-	MangaInfo info;
+	Info info;
 	if (const auto id = json::integer(media, "id"); id > 0) {
 		info.id = std::to_string(id);
 	}
@@ -224,31 +245,34 @@ MangaInfo media_to_info(const boost::json::object& media) {
 		}
 	}
 
-	// staff edges: role "Story" -> author, "Art" -> artist (a "Story & Art"
-	// credit hits both). First credit of each kind wins.
-	if (const boost::json::object* staff = json::object_field(media, "staff")) {
-		if (const boost::json::array* edges = json::array_field(*staff, "edges")) {
-			for (const boost::json::value& entry : *edges) {
-				const boost::json::object* edge = entry.if_object();
-				if (!edge) {
-					continue;
-				}
-				std::string name;
-				if (const boost::json::object* node = json::object_field(*edge, "node")) {
-					name = json::str(json::object_field(*node, "name"), "full");
-				}
-				if (name.empty()) {
-					continue;
-				}
-				const std::string role = json::str(*edge, "role");
-				if (role.find("Story") != std::string::npos && info.author.name.empty()) {
-					info.author = RelatedUser{ .name = name };
-				}
-				if (role.find("Art") != std::string::npos && info.artist.name.empty()) {
-					info.artist = RelatedUser{ .name = name };
+	if constexpr (std::is_same_v<Info, MangaInfo>) {
+		// staff edges: role "Story" -> author, "Art" -> artist (a "Story & Art"
+		// credit hits both). First credit of each kind wins.
+		if (const boost::json::object* staff = json::object_field(media, "staff")) {
+			if (const boost::json::array* edges = json::array_field(*staff, "edges")) {
+				for (const boost::json::value& entry : *edges) {
+					const boost::json::object* edge = entry.if_object();
+					if (!edge) {
+						continue;
+					}
+					std::string name;
+					if (const boost::json::object* node = json::object_field(*edge, "node")) {
+						name = json::str(json::object_field(*node, "name"), "full");
+					}
+					if (name.empty()) {
+						continue;
+					}
+					const std::string role = json::str(*edge, "role");
+					if (role.find("Story") != std::string::npos && info.author.name.empty()) {
+						info.author = RelatedUser{ .name = name };
+					}
+					if (role.find("Art") != std::string::npos && info.artist.name.empty()) {
+						info.artist = RelatedUser{ .name = name };
+					}
 				}
 			}
 		}
+
 	}
 
 	// averageScore is a 0-100 mean.
@@ -257,13 +281,48 @@ MangaInfo media_to_info(const boost::json::object& media) {
 	}
 
 	info.common.status = map_status(json::str(media, "status"));
+	info.common.release_time = release_date(media);
 
-	if (long chapters = static_cast<long>(json::integer(media, "chapters")); chapters > 0) {
-		info.total_chapters = chapters;
+	if constexpr (std::is_same_v<Info, MangaInfo>) {
+		if (long chapters = static_cast<long>(json::integer(media, "chapters")); chapters > 0) {
+			info.total_chapters = chapters;
+		}
 	}
 
 	info.common.is_hentai = json::boolean(media, "isAdult");
 	return info;
+}
+
+} // namespace
+
+MangaInfo media_to_preview(const boost::json::object& media) { return make_preview<MangaInfo>(media); }
+MangaInfo media_to_info(const boost::json::object& media) { return make_info<MangaInfo>(media); }
+AnimeInfo anime_to_preview(const boost::json::object& media) { return make_preview<AnimeInfo>(media); }
+AnimeInfo anime_to_info(const boost::json::object& media) {
+    auto info = make_info<AnimeInfo>(media);
+    namespace json = aniparse::json;
+    if (auto count = json::integer(media, "episodes"); count > 0) info.total_episodes = count;
+    if (auto minutes = json::integer(media, "duration"); minutes > 0)
+        info.episode_duration = std::chrono::minutes(minutes);
+    const auto year = json::integer(media, "seasonYear");
+    if (year > 0 && year <= int(std::chrono::year::max())) info.year = std::chrono::year(static_cast<int>(year));
+    const auto season = json::str(media, "season");
+    if (season == "WINTER") info.season = AnimeSeason::Winter;
+    else if (season == "SPRING") info.season = AnimeSeason::Spring;
+    else if (season == "SUMMER") info.season = AnimeSeason::Summer;
+    else if (season == "FALL") info.season = AnimeSeason::Fall;
+    if (!info.common.release_time && year > 0 && year <= int(std::chrono::year::max())) {
+        // AniList seasons use calendar quarters; each date marks its first day.
+        const auto month = season == "WINTER" ? std::chrono::January
+                         : season == "SPRING" ? std::chrono::April
+                         : season == "SUMMER" ? std::chrono::July
+                         : season == "FALL" ? std::chrono::October : std::chrono::January;
+        info.common.release_time = ModelDate{
+            .time = std::chrono::sys_days{info.year / month / 1},
+            .precision = info.season ? DatePrecision::Quarter : DatePrecision::Year,
+        };
+    }
+    return info;
 }
 
 } // namespace aniparse::parsers::anilist

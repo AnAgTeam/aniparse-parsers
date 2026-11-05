@@ -63,7 +63,7 @@ CORO_TEST_CASE("Kitsu native catalog preserves preview pagination and stored ide
     CHECK(latest->results.size() == 1);
 }
 
-TEST_CASE("Public manga sources expose the same catalog contract", "[content-catalog]") {
+TEST_CASE("Public metadata sources expose their declared catalog contracts", "[content-catalog]") {
     parsers::KitsuParser kitsu;
     parsers::AniListParser anilist;
     std::vector<Parser*> sources{&kitsu, &anilist};
@@ -73,13 +73,15 @@ TEST_CASE("Public manga sources expose the same catalog contract", "[content-cat
 #endif
     for (Parser* parser : sources) {
         const auto catalogs = parser->catalogs();
-        REQUIRE(catalogs.size() == 1);
-        auto root = parser->make_catalog_getter(catalogs.front().id);
-        REQUIRE(root);
-        CHECK(root->info().id == catalogs.front().id);
-        CHECK(root->info().kinds.has(catalog_kinds::manga));
-        CHECK_FALSE(root->info().kinds.has(catalog_kinds::anime));
-        CHECK(root->info().capabilities.reading == catalogs.front().capabilities.reading);
+        REQUIRE_FALSE(catalogs.empty());
+        for (const auto& catalog : catalogs) {
+            auto root = parser->make_catalog_getter(catalog.id);
+            REQUIRE(root);
+            CHECK(root->info().id == catalog.id);
+            CHECK(root->info().kinds == catalog.kinds);
+            CHECK((root->info().kinds.has(catalog_kinds::manga) || root->info().kinds.has(catalog_kinds::anime)));
+            CHECK(root->info().capabilities.reading == catalog.capabilities.reading);
+        }
     }
 }
 
@@ -94,7 +96,9 @@ TEST_CASE("Metadata source URL routing supplies a declared catalog ID", "[conten
     auto root = route->parser->make_catalog_getter(*route->catalog_id);
     REQUIRE(root);
     CHECK(root->info().kinds.has(catalog_kinds::manga));
-    CHECK_FALSE(store.route_url("https://kitsu.io/anime/38"));
+    auto anime_route = store.route_url("https://kitsu.io/anime/38");
+    REQUIRE(anime_route);
+    CHECK(anime_route->catalog_id == "anime");
 }
 
 TEST_CASE("Source work keys survive mapping without numeric narrowing", "[content-catalog]") {

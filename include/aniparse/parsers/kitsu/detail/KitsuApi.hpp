@@ -6,6 +6,7 @@
 #pragma once
 #include "aniparse/net/Headers.hpp"
 #include "aniparse/manga/MangaGetter.hpp"
+#include "aniparse/anime/AnimeInfo.hpp"
 
 #include <boost/json.hpp>
 
@@ -48,8 +49,7 @@ const boost::json::array* data_array(const boost::json::value& envelope);
 /// Total resource count from {"meta":{"count":N}}, 0 if absent.
 std::size_t meta_count(const boost::json::value& envelope);
 
-/// The manga ref (numeric id or slug) in a kitsu URL path ("/manga/one-piece",
-/// "/manga/38"), if present. Empty optional if the path carries none.
+/// The numeric ID or slug in a Kitsu anime or manga URL path, if present.
 std::optional<std::string> extract_ref(std::string_view path);
 
 /// Map a Kitsu manga resource (id + attributes) to a preview MangaInfo
@@ -61,5 +61,11 @@ MangaInfo media_to_preview(const boost::json::object& resource);
 /// folded into tags; pass nullptr when categories were not sideloaded.
 MangaInfo media_to_info(const boost::json::object& resource,
                         const boost::json::array* included);
+
+/// Map an anime listing card, retaining its source identity and common metadata.
+AnimeInfo anime_to_preview(const boost::json::object& media);
+
+/// Map full anime metadata with sideloaded categories and external identities.
+AnimeInfo anime_to_info(const boost::json::object& resource, const boost::json::array* included);
 
 } // namespace aniparse::parsers::kitsu

@@ -19,6 +19,7 @@ add_executable(aniparse-parsers-tests
 	"gelbooru/SuggestTest.cpp"
 	"anilist/CancelTest.cpp"
 	"CatalogIntegrationTest.cpp"
+	"MetadataCatalogTest.cpp"
 )
 
 set_property(TARGET aniparse-parsers-tests PROPERTY CXX_STANDARD 23)

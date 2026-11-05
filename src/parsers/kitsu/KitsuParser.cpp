@@ -22,23 +22,20 @@ std::string KitsuParser::identifier() const {
 }
 
 std::optional<std::string> KitsuParser::suggest_catalog(const ParsedUrl& url) const {
-	// Kitsu serves /anime/ and /manga/ under one host; this parser handles manga.
-	return url.path().find("/manga/") != std::string_view::npos
-	           ? std::optional<std::string>{"main"}
-	           : std::nullopt;
+    if (!kitsu::extract_ref(url.path())) return std::nullopt;
+    if (url.path().starts_with("/manga/")) return "main";
+    if (url.path().starts_with("/anime/")) return "anime";
+    return std::nullopt;
 }
 
 std::vector<CatalogInfo> KitsuParser::catalog_descriptors() const {
-	return { CatalogInfo{
-	    .id = "main",
-	    .name = info().name,
-	    .kinds = catalog_kinds::manga,
-	    .capabilities = {
-	        .reading = false,
-	        .watching = false,
-	        .flags = {},
-	    },
-	} };
+    // Keep the existing manga catalog ID so stored source identities remain valid.
+    return {
+        CatalogInfo{.id = "main", .name = "Kitsu Manga", .kinds = catalog_kinds::manga,
+                    .capabilities = {.reading = false, .watching = false}},
+        CatalogInfo{.id = "anime", .name = "Kitsu Anime", .kinds = catalog_kinds::anime,
+                    .capabilities = {.reading = false, .watching = false}},
+    };
 }
 
 void KitsuParser::emplace_domains(EmplaceDomainsSink& sink) const {

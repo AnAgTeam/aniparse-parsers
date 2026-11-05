@@ -7,11 +7,13 @@
 #include "aniparse/json/Json.hpp"
 #include "aniparse/runtime/RequestContext.hpp"
 #include "aniparse/utility/UrlPath.hpp"
+#include "aniparse/utility/Time.hpp"
 
 #include <boost/json.hpp>
 
 #include <array>
 #include <limits>
+#include <type_traits>
 
 namespace aniparse::parsers::kitsu {
 
@@ -21,7 +23,7 @@ namespace {
 		return aniparse::json::object_field(resource, "attributes");
 	}
 
-	/// Display title of a manga: canonicalTitle, else titles.en / en_jp.
+	/// Display title of a work: canonicalTitle, else titles.en / en_jp.
 	std::string display_title(const boost::json::object& attributes) {
 		if (std::string canonical = aniparse::json::str(attributes, "canonicalTitle");
 		    !canonical.empty()) {
@@ -37,7 +39,7 @@ namespace {
 		return aniparse::json::str(*titles, "en_jp");
 	}
 
-	/// Map a Kitsu manga status string to the model's canonical aired-status name.
+	/// Map a Kitsu media status string to the model's canonical aired-status name.
 	AiredStatus map_status(std::string_view status) {
 		if (status == "finished") {
 			return AiredStatus{ .name = std::string(aired_status_released) };
@@ -57,8 +59,8 @@ namespace {
 	///
 	/// Kitsu spells the site as "<site>/<kind>" ("myanimelist/manga") or bare
 	/// ("mangaupdates"); only the site half selects the namespace, and the kind is
-	/// this parser's domain regardless.
-	std::optional<ExternalId> mapping_to_external_id(const boost::json::object& attributes) {
+	/// supplied by the owning getter.
+	std::optional<ExternalId> mapping_to_external_id(const boost::json::object& attributes, MediaKind kind) {
 		const std::string site = aniparse::json::str(attributes, "externalSite");
 		const std::string id   = aniparse::json::str(attributes, "externalId");
 		if (site.empty() || id.empty()) {
@@ -73,10 +75,11 @@ namespace {
 		else if (vocabulary == "mangaupdates") ns = id_namespaces::mangaupdates;
 		else return std::nullopt;
 
-		return ExternalId{ .ns = std::string(ns), .kind = MediaKind::Manga, .id = id };
+		return ExternalId{ .ns = std::string(ns), .kind = kind, .id = id };
 	}
 
-	void set_poster(MangaInfo& info, const boost::json::object& attributes) {
+	template<class Info>
+	void set_poster(Info& info, const boost::json::object& attributes) {
 		const auto* poster = aniparse::json::object_field(attributes, "posterImage");
 		if (!poster) {
 			return;
@@ -147,11 +150,14 @@ std::size_t meta_count(const boost::json::value& envelope) {
 }
 
 std::optional<std::string> extract_ref(std::string_view path) {
-	return segment_after(path, "/manga/");
+	if (!path.starts_with("/manga/") && !path.starts_with("/anime/")) return std::nullopt;
+	return segment_after(path, path.starts_with("/anime/") ? "/anime/" : "/manga/");
 }
 
-MangaInfo media_to_preview(const boost::json::object& resource) {
-	MangaInfo info;
+namespace {
+template<class Info>
+Info make_preview(const boost::json::object& resource) {
+	Info info;
 	info.id = aniparse::json::str(resource, "id");
 	const boost::json::object* attributes = attributes_of(resource);
 	if (!attributes) {
@@ -187,10 +193,11 @@ MangaInfo media_to_preview(const boost::json::object& resource) {
 	return info;
 }
 
-MangaInfo media_to_info(const boost::json::object& resource, const boost::json::array* included) {
+template<class Info>
+Info make_info(const boost::json::object& resource, const boost::json::array* included) {
 	namespace json = aniparse::json;
 
-	MangaInfo info = media_to_preview(resource);
+	Info info = make_preview<Info>(resource);
 	const boost::json::object* attributes = attributes_of(resource);
 	if (!attributes) {
 		return info;
@@ -207,10 +214,14 @@ MangaInfo media_to_info(const boost::json::object& resource, const boost::json::
 		}
 	}
 
-	info.common.status = map_status(json::str(*attributes, "status"));
+    info.common.status = map_status(json::str(*attributes, "status"));
+    if (auto date = parse_iso8601(json::str(*attributes, "startDate")))
+        info.common.release_time = ModelDate{.time = *date, .precision = DatePrecision::Day};
 
-	if (long chapters = static_cast<long>(json::integer(*attributes, "chapterCount")); chapters > 0) {
-		info.total_chapters = chapters;
+	if constexpr (std::is_same_v<Info, MangaInfo>) {
+		if (long chapters = static_cast<long>(json::integer(*attributes, "chapterCount")); chapters > 0) {
+			info.total_chapters = chapters;
+		}
 	}
 
 	// Kitsu's coarsest maturity flag: the R18 age rating marks adult content.
@@ -234,7 +245,7 @@ MangaInfo media_to_info(const boost::json::object& resource, const boost::json::
 					info.common.tags.push_back(Tag{ .name = std::move(title) });
 				}
 			} else if (type == "mappings") {
-				if (std::optional<ExternalId> external = mapping_to_external_id(*entry_attrs)) {
+				if (std::optional<ExternalId> external = mapping_to_external_id(*entry_attrs, std::is_same_v<Info, AnimeInfo> ? MediaKind::Anime : MediaKind::Manga)) {
 					info.common.external_ids.push_back(*std::move(external));
 				}
 			}
@@ -242,6 +253,22 @@ MangaInfo media_to_info(const boost::json::object& resource, const boost::json::
 	}
 
 	return info;
+}
+
+} // namespace
+
+MangaInfo media_to_preview(const boost::json::object& resource) { return make_preview<MangaInfo>(resource); }
+MangaInfo media_to_info(const boost::json::object& resource, const boost::json::array* included) {
+    return make_info<MangaInfo>(resource, included);
+}
+AnimeInfo anime_to_preview(const boost::json::object& resource) { return make_preview<AnimeInfo>(resource); }
+AnimeInfo anime_to_info(const boost::json::object& resource, const boost::json::array* included) {
+    auto info = make_info<AnimeInfo>(resource, included);
+    const auto* attrs = attributes_of(resource);
+    if (auto count = aniparse::json::integer(attrs, "episodeCount"); count > 0) info.total_episodes = count;
+    if (auto minutes = aniparse::json::integer(attrs, "episodeLength"); minutes > 0)
+        info.episode_duration = std::chrono::minutes(minutes);
+    return info;
 }
 
 } // namespace aniparse::parsers::kitsu

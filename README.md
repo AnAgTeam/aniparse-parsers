@@ -12,17 +12,29 @@ as a clean reference when writing your own parsers.
 
 | Parser | Source | API shape | Notes |
 |--------|--------|-----------|-------|
-| `AniListParser` | [AniList](https://anilist.co) | GraphQL (POST) | search / info / genre filter / routing |
-| `KitsuParser`   | [Kitsu](https://kitsu.io)     | JSON:API (offset paging, sideloaded relationships) | search / info / slug-or-id routing |
+| `AniListParser` | [AniList](https://anilist.co) | GraphQL (POST) | mixed anime/manga catalog / media-type and genre filters / relations / routing |
+| `KitsuParser`   | [Kitsu](https://kitsu.io)     | JSON:API (offset paging, sideloaded relationships) | separate anime and manga catalogs / relations / slug-or-id routing |
 
-These are **metadata catalogs** — they describe manga (titles, covers, genres, ratings, status) but
-host no chapter content. The reading path (`chapter_pages`) is therefore intentionally left as the
-base `NotImplemented`: it is not a gap, it is the honest shape of a metadata source.
+These are **metadata catalogs**: titles, covers, descriptions, genres, ratings,
+status and source-declared relations for both anime and manga. They host no
+chapter images or video; reading and playback operations return `NotImplemented`.
 
-Between them they exercise the library across two very different API styles — a GraphQL endpoint
-(single POST, query + variables) and a JSON:API service (offset pagination, `?include=` sideloading)
-— using the same `Parser` / `CatalogRootGetter` / `MangaGetter` model, `Parser::make_config`, and the
-typed `RequestContext::request_json` GET/POST helpers.
+AniList keeps the existing `main` catalog as a mixed listing. Its optional
+`media_type` selection accepts `ANIME` or `MANGA`; an empty selection searches
+both. Each card retains its own medium and identity, and adaptations remain
+separate works linked through `load_related()`.
+
+Kitsu exposes `main` (manga, preserved for stored source identities) and `anime`.
+Both use the `main` request profile. Search, latest and foreign-ID lookups address
+the selected collection. Relations can cross catalogs and carry handles that
+`from_serialized(handle, related.kind)` can reopen within the same parser.
+
+Both parsers preserve legacy numeric/slug handles and route canonical URLs for
+both media. External IDs always describe the same medium as their owning entry.
+
+The implementations exercise GraphQL query variables and JSON:API offset paging
+and sideloading through `Parser`, `CatalogRootGetter`, `CatalogEntry`,
+`MangaGetter` and `AnimeGetter`, with contexts created by `ParserProfile`.
 
 ## Build
 

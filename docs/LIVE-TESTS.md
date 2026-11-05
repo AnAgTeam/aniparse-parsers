@@ -30,3 +30,9 @@ HTTP failures, changed layouts, empty responses and timeouts remain failures.
 
 These commands can also run inside a manually dispatched GitHub Actions job;
 the existing CI remains offline. No manual network workflow is installed here.
+
+AniList and Kitsu metadata checks use `[AniList][metadata][network]` and
+`[Kitsu][metadata][network]`. They fetch an anime, follow a source-declared manga
+relation, restore its handle and load that manga from the same source. AniList
+also checks a mixed text search. These checks use the same fresh transport and
+explicit opt-in as the image-source checks above.

@@ -10,12 +10,10 @@
 namespace aniparse::parsers {
 
 /**
- * @brief AniList (anilist.co) — a public GraphQL metadata source.
+ * @brief AniList metadata source for anime and manga.
  *
- * A showcase parser: search and info map cleanly onto the manga model,
- * driven by AniList's open GraphQL API (no auth for reads). AniList does not
- * host chapter content, so the reading path (chapters / pages) stays
- * unimplemented — this is a metadata parser by design.
+ * One mixed catalog supports an optional media-type search filter.
+ * Reading and playback content are not hosted by this source.
  */
 class AniListParser : public Parser {
 public:

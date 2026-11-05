@@ -6,6 +6,7 @@
 #include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuCatalogGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuMangaGetter.hpp"
+#include "aniparse/parsers/kitsu/KitsuAnimeGetter.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
 #include "aniparse/json/Json.hpp"
 #include "aniparse/utility/Coroutines.hpp"
@@ -33,8 +34,8 @@ namespace {
 		return sort.ascending ? std::string(field) : "-" + std::string(field);
 	}
 
-	/// The manga sorts this getter maps onto Kitsu `sort` fields, both directions.
-	SupportedSorts supported_manga_sorts() {
+	/// The media sorts this getter maps onto Kitsu `sort` fields, both directions.
+	SupportedSorts supported_media_sorts() {
 		const SortDescriptor both{ .ascending = true, .descending = true };
 		SupportedSorts sorts;
 		sorts.emplace(std::string(sort_keys::popularity),   both);
@@ -43,10 +44,10 @@ namespace {
 		return sorts;
 	}
 
-	/// Parse a {"data":[manga,...]} collection into a page of manga getters, each
+	/// Parse a {"data":[manga,...]} collection into a page of media getters, each
 	/// carrying its short-card preview so preview_info needs no extra fetch.
-	PageResults<CatalogEntry> build_manga_page(
-	    const boost::json::value& envelope, const GetFilters& filters) {
+	PageResults<CatalogEntry> build_media_page(
+	    const boost::json::value& envelope, const GetFilters& filters, MediaKind kind) {
 		PageResults<CatalogEntry> results;
 		const boost::json::array* items = kitsu::data_array(envelope);
 		if (!items) {
@@ -57,12 +58,15 @@ namespace {
 			if (!resource) {
 				continue;
 			}
+            if (results.results.size() >= filters.limit) break;
 			std::string ref = aniparse::json::str(*resource, "id");
 			if (ref.empty()) {
 				continue;
 			}
-			results.append(filters.from,
-			    std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(*resource)));
+            if (kind == MediaKind::Anime)
+                results.append(filters.from, std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(*resource)));
+            else
+                results.append(filters.from, std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(*resource)));
 		}
 		results.total_count = kitsu::meta_count(envelope);
 		return results;
@@ -100,16 +104,16 @@ namespace {
 
 	/// Kitsu's spelling of a foreign vocabulary in /mappings (its externalSite), for
 	/// the identity keys this source accepts. Empty for a key that is not one.
-	std::string_view external_site(std::string_view key) {
-		if (key == search_keys::mal_id)     return "myanimelist/manga";
-		if (key == search_keys::anilist_id) return "anilist/manga";
+	std::string_view external_site(std::string_view key, MediaKind kind) {
+		if (key == search_keys::mal_id)     return kind == MediaKind::Anime ? "myanimelist/anime" : "myanimelist/manga";
+		if (key == search_keys::anilist_id) return kind == MediaKind::Anime ? "anilist/anime" : "anilist/manga";
 		return {};
 	}
 
 	/// Parse a /mappings?include=item envelope into a page of getters. The mappings in
-	/// "data" carry no metadata — the manga they point at ride in "included".
+	/// "data" carry no metadata — the media they point at ride in "included".
 	PageResults<CatalogEntry> build_mapped_page(
-	    const boost::json::value& envelope, const GetFilters& filters) {
+	    const boost::json::value& envelope, const GetFilters& filters, MediaKind kind) {
 		PageResults<CatalogEntry> results;
 		const boost::json::array* included =
 		    aniparse::json::array_field(envelope.if_object(), "included");
@@ -118,24 +122,27 @@ namespace {
 		}
 		for (const boost::json::value& entry : *included) {
 			const boost::json::object* resource = entry.if_object();
-			if (!resource || aniparse::json::str(*resource, "type") != "manga") {
+			if (!resource || aniparse::json::str(*resource, "type") != (kind == MediaKind::Anime ? "anime" : "manga")) {
 				continue;
 			}
+            if (results.results.size() >= filters.limit) break;
 			std::string ref = aniparse::json::str(*resource, "id");
 			if (ref.empty()) {
 				continue;
 			}
-			results.append(filters.from,
-			    std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(*resource)));
+            if (kind == MediaKind::Anime)
+                results.append(filters.from, std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(*resource)));
+            else
+                results.append(filters.from, std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(*resource)));
 		}
 		results.total_count = results.results.size();
 		return results;
 	}
 
-	/// A /manga collection request with offset paging + sort applied.
+	/// A media collection request with offset paging + sort applied.
 	GetRequest list_request(const RequestContext& context, const GetFilters& filters,
-	                        std::string_view default_sort) {
-		GetRequest request = { .url = fmt::format("{}/manga", kitsu::get_api_base(context)) };
+	                        std::string_view default_sort, MediaKind kind) {
+		GetRequest request = { .url = fmt::format("{}/{}", kitsu::get_api_base(context), kind == MediaKind::Anime ? "anime" : "manga") };
 		const pageoff limit = clamp_limit(filters, max_page_limit, max_page_limit);
 		request.url_params.add("page[limit]",  std::to_string(limit));
 		request.url_params.add("page[offset]", std::to_string(filters.from));
@@ -166,7 +173,7 @@ RequestTask<SearchCapabilities> KitsuCatalogGetter::load_search_capabilities_for
 
 	co_return SearchCapabilities{
 	    .supported_filters = std::move(filters),
-	    .supported_sorts   = supported_manga_sorts(),
+	    .supported_sorts   = supported_media_sorts(),
 	};
 }
 
@@ -176,6 +183,8 @@ CatalogLatestCapabilities KitsuCatalogGetter::latest_capabilities_for() const no
 
 RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
     RequestContext context, SearchRequestQuery query, GetFilters filters) const {
+    if (filters.from < 0) co_return make_request_error(RequestErrorCode::InvalidArguments, "Negative media offset");
+    const auto kind = info().kinds.has(catalog_kinds::anime) ? MediaKind::Anime : MediaKind::Manga;
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. Kitsu's load_search_capabilities is cheap (static
 	// sorts, no network), so this costs nothing extra.
@@ -189,9 +198,9 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 	}
 
 	// An identity key is a lookup, not a filter: the token names the item outright, so
-	// it decides the request rather than narrowing one. Kitsu's own ids address /manga
+	// it decides the request rather than narrowing one. Kitsu's own ids address the selected collection
 	// directly; a foreign vocabulary goes through /mappings, which resolves the whole
-	// selection in one call and sideloads the manga it points at.
+	// selection in one call and sideloads the media it points at.
 	for (const std::string_view key : { search_keys::kitsu_id, search_keys::mal_id, search_keys::anilist_id }) {
 		std::optional<std::string> ids = selected_ids(query.filters, key);
 		if (!ids) {
@@ -202,31 +211,33 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 			continue;
 		}
 
-		const std::string_view site = external_site(key);
+		const std::string_view site = external_site(key, kind);
 		if (site.empty()) { // kitsu_id — our own vocabulary
-			GetRequest own = { .url = fmt::format("{}/manga", kitsu::get_api_base(context)) };
+			GetRequest own = { .url = fmt::format("{}/{}", kitsu::get_api_base(context), kind == MediaKind::Anime ? "anime" : "manga") };
 			own.url_params.add("filter[id]", *ids);
+            own.url_params.add("page[offset]", std::to_string(filters.from));
 			own.url_params.add("page[limit]", std::to_string(clamp_limit(filters, max_page_limit, max_page_limit)));
 			auto looked_up = co_await context.request_json(own);
 			if (!looked_up) {
 				co_return unexpected(std::move(looked_up.error()));
 			}
-			co_return build_manga_page(*looked_up, filters);
+			co_return build_media_page(*looked_up, filters, kind);
 		}
 
 		GetRequest mapped = { .url = fmt::format("{}/mappings", kitsu::get_api_base(context)) };
 		mapped.url_params.add("filter[externalSite]", std::string(site));
 		mapped.url_params.add("filter[externalId]", *ids);
 		mapped.url_params.add("include", "item");
+        mapped.url_params.add("page[offset]", std::to_string(filters.from));
 		mapped.url_params.add("page[limit]", std::to_string(clamp_limit(filters, max_page_limit, max_page_limit)));
 		auto looked_up = co_await context.request_json(mapped);
 		if (!looked_up) {
 			co_return unexpected(std::move(looked_up.error()));
 		}
-		co_return build_mapped_page(*looked_up, filters);
+		co_return build_mapped_page(*looked_up, filters, kind);
 	}
 
-	GetRequest request = list_request(context, filters, "-userCount");
+	GetRequest request = list_request(context, filters, "-userCount", kind);
 	if (!query.query.empty()) {
 		request.url_params.add("filter[text]", query.query);
 	}
@@ -235,23 +246,25 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 	if (!json_result) {
 		co_return unexpected(std::move(json_result.error()));
 	}
-	co_return build_manga_page(*json_result, filters);
+	co_return build_media_page(*json_result, filters, kind);
 }
 
 RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
     RequestContext context, GetFilters filters) const {
+    if (filters.from < 0) co_return make_request_error(RequestErrorCode::InvalidArguments, "Negative media offset");
+    const auto kind = info().kinds.has(catalog_kinds::anime) ? MediaKind::Anime : MediaKind::Manga;
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
 	}
 
-	GetRequest request = list_request(context, filters, "-startDate");
+	GetRequest request = list_request(context, filters, "-startDate", kind);
 
 	auto json_result = co_await context.request_json(request);
 	if (!json_result) {
 		co_return unexpected(std::move(json_result.error()));
 	}
-	co_return build_manga_page(*json_result, filters);
+	co_return build_media_page(*json_result, filters, kind);
 }
 
 RequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(
@@ -260,18 +273,22 @@ RequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(
 	std::optional<std::string> ref = kitsu::extract_ref(url.path());
 	if (!ref) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
-		                              "URL carries no Kitsu manga ref");
+		                              "URL carries no Kitsu media ref");
 	}
-	co_return std::make_unique<KitsuMangaGetter>(std::move(*ref));
+	if (url.path().starts_with("/anime/")) co_return std::make_unique<KitsuAnimeGetter>(std::move(*ref));
+    co_return std::make_unique<KitsuMangaGetter>(std::move(*ref));
 }
 
 RequestTask<CatalogEntry> KitsuCatalogGetter::restore_entry(
-    SerializedGetterData data, MediaKind /*kind*/) const {
-	// Inverse of KitsuMangaGetter::serialize(): the ref rides in url.
+    SerializedGetterData data, MediaKind kind) const {
+    if (data.params.contains("format_version"))
+        co_return make_request_error(RequestErrorCode::InvalidArguments, "Unsupported Kitsu identity version");
+    // The explicit media kind also allows cross-catalog related handles to reopen.
 	if (data.url.empty()) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "serialized Kitsu getter carries no ref");
 	}
+	if (kind == MediaKind::Anime) co_return std::make_unique<KitsuAnimeGetter>(std::move(data.url));
 	co_return std::make_unique<KitsuMangaGetter>(std::move(data.url));
 }
 

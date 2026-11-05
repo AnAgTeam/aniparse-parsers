@@ -14,7 +14,7 @@ namespace aniparse::parsers {
  * @brief One-manga getter for AniList. Identity is the numeric media id,
  * round-tripped through serialize().
  *
- * info() and preview_info() are the implemented surface; chapters and pages are
+ * load_info() and preview_info() are the implemented surface; chapters and pages are
  * left to the base NotImplemented defaults, as AniList hosts no chapter content.
  */
 class AniListMangaGetter : public MangaGetter {
@@ -29,8 +29,7 @@ public:
 
 	RequestTask<MangaInfo> load_info(RequestContext context) const override;
 
-	/// The works AniList declares related to this one — including the anime adaptation,
-	/// which this parser cannot open and hands over as ids instead. @see RelatedWork
+	/// Source-declared relations, including handles for anime adaptations. @see RelatedWork
 	RequestTask<PageResults<RelatedWork>> load_related(
 	    RequestContext context,
 	    GetFilters filters) const override;

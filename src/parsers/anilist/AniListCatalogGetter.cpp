@@ -6,6 +6,7 @@
 #include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 #include "aniparse/parsers/anilist/AniListMangaGetter.hpp"
+#include "aniparse/parsers/anilist/AniListAnimeGetter.hpp"
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
 #include "aniparse/json/Json.hpp"
 #include "aniparse/utility/Coroutines.hpp"
@@ -14,6 +15,7 @@
 
 #include <charconv>
 #include <optional>
+#include <limits>
 #include <variant>
 
 namespace aniparse::parsers {
@@ -26,19 +28,21 @@ namespace {
 	/// Filter-group key shared between load_search_capabilities (fills the options) and
 	/// search (reads them back), so the two sides never drift.
 	constexpr std::string_view filter_key_genres = "genres";
+    constexpr std::string_view filter_key_media_type = "media_type";
 
 	/// The Page(media) list query: search + sort + genre filter + lookup by AniList
 	/// or MyAnimeList id, short media cards. Both id arguments take a list, so a
 	/// whole batch of ids resolves in one request — what a consumer restoring a
 	/// stored library needs.
-	constexpr std::string_view search_query = R"(query ($search: String, $page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $ids: [Int], $malIds: [Int]) {
+	constexpr std::string_view search_query = R"(query ($type: MediaType, $search: String, $page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $ids: [Int], $malIds: [Int]) {
   Page(page: $page, perPage: $perPage) {
     pageInfo { total }
-    media(type: MANGA, search: $search, sort: $sort, genre_in: $genres, id_in: $ids, idMal_in: $malIds) {
+    media(type: $type, search: $search, sort: $sort, genre_in: $genres, id_in: $ids, idMal_in: $malIds) {
       id
       idMal
+      type
       title { romaji english native }
-    synonyms
+      synonyms
       coverImage { extraLarge large medium }
     }
   }
@@ -64,8 +68,8 @@ namespace {
 		return value;
 	}
 
-	/// The manga sorts this getter maps onto MediaSort, both directions.
-	SupportedSorts supported_manga_sorts() {
+	/// The media sorts this getter maps onto MediaSort, both directions.
+	SupportedSorts supported_media_sorts() {
 		const SortDescriptor both{ .ascending = true, .descending = true };
 		SupportedSorts sorts;
 		sorts.emplace(std::string(sort_keys::popularity),   both);
@@ -96,7 +100,7 @@ namespace {
 		return genres;
 	}
 
-	/// The ids a query looks the manga up by under an identity key, as the [Int]
+	/// The ids a query looks the media up by under an identity key, as the [Int]
 	/// list AniList's id_in / idMal_in take. Each token IS the id, so an ExternalId
 	/// collected off another source drops straight into the query. Empty when the
 	/// caller does not use the key; nullopt when a token is not an id at all — that
@@ -124,7 +128,7 @@ namespace {
 	}
 
 	/// Parse a {"Page":{"media":[...],"pageInfo":{...}}} payload into a page of
-	/// manga getters, each carrying its short-card preview so preview_info needs
+	/// media getters, each carrying its short-card preview so preview_info needs
 	/// no extra fetch.
 	PageResults<CatalogEntry> build_media_page(
 	    const boost::json::object* data, const GetFilters& filters) {
@@ -145,12 +149,16 @@ namespace {
 			if (!item) {
 				continue;
 			}
-			int id = static_cast<int>(aniparse::json::integer(*item, "id"));
-			if (id <= 0) {
+            const auto source_id = json::integer(*item, "id");
+			if (source_id <= 0 || source_id > std::numeric_limits<int>::max()) {
 				continue;
 			}
-			results.append(filters.from,
-			    std::make_unique<AniListMangaGetter>(id, anilist::media_to_preview(*item)));
+            const auto id = static_cast<int>(source_id);
+            const auto type = json::str(*item, "type");
+            if (type == "ANIME")
+                results.append(filters.from, std::make_unique<AniListAnimeGetter>(id, anilist::anime_to_preview(*item)));
+            else if (type == "MANGA")
+                results.append(filters.from, std::make_unique<AniListMangaGetter>(id, anilist::media_to_preview(*item)));
 		}
 		if (const boost::json::object* info = aniparse::json::object_field(page, "pageInfo")) {
 			results.total_count = static_cast<std::size_t>(aniparse::json::integer(*info, "total"));
@@ -162,7 +170,14 @@ namespace {
 RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_for(RequestContext context) const {
 	// Genres come from the live GenreCollection; sorts are static. (Caching the
 	// fetched option catalog would spare the per-call fetch.)
-	SupportedSearchFilters filters;
+    SupportedSearchFilters filters;
+    filters.emplace(std::string(filter_key_media_type), SearchFilterInfo{
+        .name = "Media type",
+        .capabilities = SelectionCapabilities{
+            .options = {{"ANIME", {.name = "Anime"}}, {"MANGA", {.name = "Manga"}}},
+            .multiple = false,
+        },
+    });
 
 	// Identity lookups, declared without a fetch: ids are not an enumerable option
 	// set, so both axes carry an open vocabulary (any token is a candidate id).
@@ -209,7 +224,7 @@ RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_f
 
 	co_return SearchCapabilities{
 	    .supported_filters = std::move(filters),
-	    .supported_sorts   = supported_manga_sorts(),
+	    .supported_sorts   = supported_media_sorts(),
 	};
 }
 
@@ -220,6 +235,7 @@ CatalogLatestCapabilities AniListCatalogGetter::latest_capabilities_for() const 
 
 RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
     RequestContext context, SearchRequestQuery query, GetFilters filters) const {
+    if (filters.from < 0) co_return make_request_error(RequestErrorCode::InvalidArguments, "Negative media offset");
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. (load_search_capabilities fetches the genre catalog;
 	// a real deployment would cache it — see load_search_capabilities's note.)
@@ -232,7 +248,11 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 		                              describe_search_query_errors(errors));
 	}
 
-	boost::json::object variables;
+    boost::json::object variables;
+    if (auto selected = query.filters.find(filter_key_media_type); selected != query.filters.end()) {
+        const auto& tokens = std::get<SelectionValue>(selected->second).included;
+        if (!tokens.empty()) variables["type"] = tokens.front();
+    }
 	variables["page"]    = OffsetPaging{ .from = filters.from, .stride = per_page }.page();
 	variables["perPage"] = per_page;
 	if (!query.query.empty()) {
@@ -287,6 +307,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 
 RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
     RequestContext context, GetFilters filters) const {
+    if (filters.from < 0) co_return make_request_error(RequestErrorCode::InvalidArguments, "Negative media offset");
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
@@ -318,20 +339,24 @@ RequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(
 	std::optional<int> id = anilist::extract_media_id(url.path());
 	if (!id) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
-		                              "URL carries no AniList manga id");
+		                              "URL carries no AniList media id");
 	}
-	co_return std::make_unique<AniListMangaGetter>(*id);
+	if (url.path().starts_with("/anime/")) co_return std::make_unique<AniListAnimeGetter>(*id);
+    co_return std::make_unique<AniListMangaGetter>(*id);
 }
 
 RequestTask<CatalogEntry> AniListCatalogGetter::restore_entry(
-    SerializedGetterData data, MediaKind /*kind*/) const {
-	// Inverse of AniListMangaGetter::serialize(): the media id rides in url.
+    SerializedGetterData data, MediaKind kind) const {
+    if (data.params.contains("format_version"))
+        co_return make_request_error(RequestErrorCode::InvalidArguments, "Unsupported AniList identity version");
+    // Both media use the same durable numeric handle; kind is supplied by the consumer.
 	int id = 0;
 	auto [end, ec] = std::from_chars(data.url.data(), data.url.data() + data.url.size(), id);
 	if (ec != std::errc{} || end != data.url.data() + data.url.size() || id <= 0) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              "serialized AniList getter carries no valid media id");
 	}
+	if (kind == MediaKind::Anime) co_return std::make_unique<AniListAnimeGetter>(id);
 	co_return std::make_unique<AniListMangaGetter>(id);
 }
 

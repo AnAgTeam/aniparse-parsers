@@ -10,8 +10,10 @@
 namespace aniparse::parsers {
 
 /**
- * @brief Root manga getter for Kitsu: search, latest, and URL routing over the
- * JSON:API /manga collection. Stateless — one instance serves every request.
+ * @brief Kitsu catalog search, latest listings and durable media routing.
+ *
+ * Each Kitsu catalog selects its own anime or manga collection.
+ * Instances are immutable and support concurrent requests.
  */
 class KitsuCatalogGetter : public CatalogRootGetter {
 public:
