@@ -51,6 +51,15 @@ add_library(aniparse-parsers STATIC
 	"src/parsers/gelbooru/GelbooruImagesGetter.cpp" "include/aniparse/parsers/gelbooru/GelbooruImagesGetter.hpp"
 )
 
+aniparse_embed_images(
+	TARGET aniparse-parsers
+	ROOT src/parsers
+	NAMESPACE aniparse::parsers::detail
+	FUNCTION parser_artwork
+	HEADER aniparse/parsers/detail/ParserArtwork.hpp
+	FILES anilist/assets/icon.png kitsu/assets/icon.png
+)
+
 # demo: a self-contained sample source with embedded artwork (no network). Doubles
 # as the worked example of authoring a parser and of the asset-client seam. The
 # embedded pages cost ~0.8 MB of binary, so size-sensitive consumers (the iOS app)
@@ -63,7 +72,19 @@ if (ANIPARSE_PARSERS_WITH_DEMO)
 		"src/parsers/demo/DemoCatalogGetter.cpp" "include/aniparse/parsers/demo/DemoCatalogGetter.hpp"
 		"src/parsers/demo/DemoMangaGetter.cpp" "include/aniparse/parsers/demo/DemoMangaGetter.hpp"
 		"src/parsers/demo/DemoAssetClient.cpp" "include/aniparse/parsers/demo/DemoAssetClient.hpp"
-		"src/parsers/demo/DemoAssets.generated.cpp" "include/aniparse/parsers/demo/DemoAssets.hpp"
+		"src/parsers/demo/DemoAssets.cpp" "include/aniparse/parsers/demo/DemoAssets.hpp"
+	)
+	aniparse_embed_images(
+		TARGET aniparse-parsers
+		ROOT "src/parsers/demo/assets"
+		NAMESPACE aniparse::parsers::demo
+		FUNCTION asset_image
+		HEADER aniparse/parsers/demo/DemoAssets.hpp
+		FILES
+			ch1/p01.png ch1/p02.png ch1/p03.png ch1/p04.png
+			ch1/p05.png ch1/p06.png ch1/p07.png ch1/p08.png
+			covers/fox-lantern.png covers/ink-snow.png
+			covers/midnight-tram.png covers/red-umbrella.png
 	)
 	target_compile_definitions(aniparse-parsers PRIVATE ANIPARSE_PARSERS_WITH_DEMO=1)
 endif()

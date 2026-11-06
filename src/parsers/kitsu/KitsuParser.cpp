@@ -7,6 +7,7 @@
 #include "aniparse/parsers/kitsu/KitsuParser.hpp"
 #include "aniparse/parsers/kitsu/KitsuCatalogGetter.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
+#include "aniparse/parsers/detail/ParserArtwork.hpp"
 
 namespace aniparse::parsers {
 
@@ -32,9 +33,11 @@ std::vector<CatalogInfo> KitsuParser::catalog_descriptors() const {
     // Keep the existing manga catalog ID so stored source identities remain valid.
     return {
         CatalogInfo{.id = "main", .name = "Kitsu Manga", .kinds = catalog_kinds::manga,
-                    .capabilities = {.reading = false, .watching = false}},
+                    .capabilities = {.reading = false, .watching = false},
+                    .icon = detail::parser_artwork("kitsu/assets/icon.png")},
         CatalogInfo{.id = "anime", .name = "Kitsu Anime", .kinds = catalog_kinds::anime,
-                    .capabilities = {.reading = false, .watching = false}},
+                    .capabilities = {.reading = false, .watching = false},
+                    .icon = detail::parser_artwork("kitsu/assets/icon.png")},
     };
 }
 

@@ -7,6 +7,7 @@
 #include "aniparse/parsers/anilist/AniListParser.hpp"
 #include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
+#include "aniparse/parsers/detail/ParserArtwork.hpp"
 
 namespace aniparse::parsers {
 
@@ -36,6 +37,7 @@ std::vector<CatalogInfo> AniListParser::catalog_descriptors() const {
 	        .watching = false,
 	        .flags = {},
 	    },
+	    .icon = detail::parser_artwork("anilist/assets/icon.png"),
 	} };
 }
 

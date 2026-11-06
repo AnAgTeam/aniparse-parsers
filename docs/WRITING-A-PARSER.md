@@ -29,7 +29,7 @@ the caller passes in, never in a member. (The demo has nothing to store anyway.)
 The provider declaration and selected-catalog factory:
 
 ```cpp
-ParserInfo info() const override;               // display name + language (+ icon/banner)
+ParserInfo info() const override;               // display name + language (+ banner)
 std::string identifier() const override;        // stable routing/config/serialize key: "Demo"
 void emplace_domains(EmplaceDomainsSink&) const;  // hosts it answers for
 std::vector<CatalogInfo> catalogs() const;

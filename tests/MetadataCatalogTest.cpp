@@ -23,6 +23,24 @@ boost::json::value post_body(const parsertest::CannedClientMock& mock) {
 }
 }
 
+TEST_CASE("Public catalogs provide embedded PNG icons", "[metadata][artwork]") {
+    parsers::AniListParser anilist;
+    parsers::KitsuParser kitsu;
+    for (const Parser* parser : std::vector<const Parser*>{&anilist, &kitsu}) {
+        for (const auto& catalog : parser->catalogs()) {
+            CAPTURE(parser->identifier(), catalog.id);
+            REQUIRE(catalog.icon);
+            REQUIRE(std::holds_alternative<EmbeddedImage>(*catalog.icon));
+            const auto& icon = std::get<EmbeddedImage>(*catalog.icon);
+            CHECK(icon.mime_type == "image/png");
+            CHECK_FALSE(icon.bytes.empty());
+            const auto root = parser->make_catalog_getter(catalog.id);
+            REQUIRE(root->info().icon);
+            CHECK(std::get<EmbeddedImage>(*root->info().icon).bytes.data() == icon.bytes.data());
+        }
+    }
+}
+
 CORO_TEST_CASE("AniList mixed search and latest retain each media kind", "[AniList][metadata]") {
     parsers::AniListParser parser;
     auto mock = parsertest::make_mock(mixed_page);

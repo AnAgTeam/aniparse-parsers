@@ -38,4 +38,5 @@ add_test(NAME aniparse-parsers-tests COMMAND aniparse-parsers-tests)
 
 if(ANIPARSE_PARSERS_WITH_DEMO)
 	target_compile_definitions(aniparse-parsers-tests PRIVATE ANIPARSE_TEST_WITH_DEMO=1)
+	target_sources(aniparse-parsers-tests PRIVATE "EmbeddedImagesTest.cpp")
 endif()
