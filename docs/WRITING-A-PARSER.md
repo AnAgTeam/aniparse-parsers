@@ -32,14 +32,15 @@ The provider declaration and selected-catalog factory:
 ParserInfo info() const override;               // display name + language (+ banner)
 std::string identifier() const override;        // stable routing/config/serialize key: "Demo"
 void emplace_domains(EmplaceDomainsSink&) const;  // hosts it answers for
-std::vector<CatalogInfo> catalogs() const;
-std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo scope) const;
+std::vector<CatalogInfo> catalog_descriptors() const override;
+std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo catalog) const override;
 ```
 
-`catalogs()` describes the provider's catalogues. IDs are stable and unique inside
+`catalog_descriptors()` declares catalogs; the public nonvirtual `catalogs()`
+validates their IDs and profile references. IDs are stable and unique inside
 the provider. Each descriptor supplies a name, a mask of possible media kinds and
-catalog-specific UI capabilities. Several scopes may contain manga; a mixed
-scope sets both kind bits. Reading/watching declarations do not disable methods.
+catalog-specific UI capabilities. Several catalogs may contain manga; a mixed
+catalog sets both kind bits. Reading/watching declarations do not disable methods.
 
 ```cpp
 return {{
@@ -54,11 +55,11 @@ return {{
 ```
 
 The public `make_catalog_getter(catalog_id)` validates the ID and calls the protected
-`make_catalog_getter_impl(scope)` implementation. Pass that descriptor to the root's
+`make_catalog_getter_impl(catalog)` implementation. Pass that descriptor to the root's
 constructor. One source can select different root classes or configure the same
-engine for each scope. `suggest_catalog()` returns that scope ID for recognized
-URLs, optionally adding a content-type hint. The type alone cannot choose between
-two manga catalogues.
+engine for each catalog. `suggest_catalog()` returns an owned
+`std::optional<std::string>` catalog ID for recognized URLs, with no media-kind
+hint. Media kind alone cannot choose between two manga catalogs.
 
 All manga/anime roots derive directly from `CatalogRootGetter`. The image-only
 examples retain their separate `make_images_getter()` API.
@@ -103,10 +104,11 @@ back into a getter. Keep accepting every form the parser has ever emitted.
 
 ## 4. The title getter — `DemoMangaGetter`
 
-Mandatory: `capabilities()`, `info()`, `load_chapter_pages()`, `serialize()`. The demo
-also does `preview_info`, `load_chapters`, `related`.
+Implement `capabilities()`, `load_info()`, `load_chapter_pages()`,
+`canonical_url()` and `serialize()`.
+The demo also implements `preview_info()`, `load_chapters()` and `load_related()`.
 
-- **`info()`** builds a `MangaInfo` (a `MediaInfo common` plus author/artist/counts).
+- **`load_info()`** builds a `MangaInfo` (a `MediaInfo common` plus author/artist/counts).
   See `full_of()` in `DemoMangaGetter.cpp` for how title, description
   (`AttributedText`), tags (`Tag{ .name, .ref }` — a non-empty `ref` makes it
   searchable), rating (`Rating::from_score`), status (`AiredStatus`), a
@@ -125,7 +127,9 @@ also does `preview_info`, `load_chapters`, `related`.
 
 ## 5. Returning values and errors
 
-Every getter returns `RequestTask<T>` (an awaitable `expected<T, RequestError>`):
+Asynchronous getter operations return `RequestTask<T>`, yielding
+`Result<T>` (`tl::expected<T, RequestError>`). Local accessors such as
+`preview_info()` and `capabilities()` return ordinary values:
 
 ```cpp
 co_return value;                                              // success (implicitly wrapped)
@@ -165,7 +169,61 @@ The same seam is where a scramble/decrypt source would post-process page bytes.
 ## 8. It doubles as a test fixture
 
 Because it is deterministic and network-free, `DemoParser` is the zero-I/O tier for
-interface tests: exercise the getter contract (info / chapters / `ref()`→pages /
+interface tests: exercise the getter contract (`load_info()` / `load_chapters()` / `ref()`→pages /
 `serialize()`↔`from_serialized()` round-trip), pagination, query validation
 (closed/open ranges, tag exclusion, the open-vocabulary + `suggest()` axis) and the
 asset-client seam without touching a live source.
+
+## 9. Profiles, ownership and cancellation
+
+A catalog's `profile_id` selects a descriptor from `Parser::profiles()`. The default
+profile is `main`; override `profile_descriptors()` and `make_profile_impl()` when
+custom defaults or authentication are needed. Several catalogs can share a profile.
+The caller selects the profile and creates execution state:
+
+```cpp
+auto catalog = parser->catalogs().front();
+auto profile = parser->make_profile(catalog.profile_id);
+auto context = profile->make_context(services);
+auto root = parser->make_catalog_getter(catalog.id);
+auto page = co_await root->latest(context, paging);
+```
+
+Factories return fresh `unique_ptr` objects. Member coroutine tasks borrow their
+receiver: keep `root`, the item getter or `profile` alive until its operation
+completes or is destroyed. Saving a task does not retain that object. Keep mutable
+per-operation state in the coroutine/context, and propagate cancellation errors.
+`authenticate()` returns a new configuration; the consumer explicitly adopts it
+with `context.new_with_config()` and persists exported credentials by parser/profile.
+See the core's `docs/request-profiles.md` for the complete authentication contract.
+
+## 10. Durable identity and related works
+
+`MangaInfo::id` and `AnimeInfo::id` are opaque strings: preserve a numeric source
+key as text or a stable slug. Do not hash slugs, infer ordering from IDs, or
+merge unrelated entries with empty IDs. Save parser ID, catalog ID, media kind
+and the unchanged `SerializedGetterData` blob together.
+
+`restore_entry()` must validate the requested format and parser-owned data. If a
+format evolves, use a version in `params`, accept existing unversioned records as
+the legacy format, and reject unsupported versions. Restoration has no request
+context: migration there must be local. After successful restoration, the consumer
+can serialize again and explicitly replace the saved blob.
+
+`load_related()` returns source-declared relations, including adaptations across
+media. `load_similar()` returns recommendations. A `RelatedWork` can provide:
+
+- `handle`: serialized data belonging to this parser, opened by a compatible catalog.
+- `external_ids`: identity on another source, qualified by the relation's media kind.
+- `destination_url`: a link routed through `ParserStore::route_url()`; open it with
+  the destination catalog's profile, not the originating work's context.
+
+Never invent another parser's serialized handle. Registered legacy domains can
+route locally; the destination parser resolves identity and uses its current
+endpoint settings. A relation's external IDs are not the original work's identity.
+
+Start with the core's `examples/example_manga_parser.cpp` and `ExampleManga.hpp`
+for a minimal copyable source. Add features separately using `example_auth.cpp`,
+`example_mixed_catalog.cpp`, `example_search.cpp` and `example_related.cpp`.
+These examples run without network access; `examples/README.md` lists their targets.
+The core/model API is C++20; executable examples use C++23 for console printing.
