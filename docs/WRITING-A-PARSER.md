@@ -158,9 +158,9 @@ The same seam is where a scramble/decrypt source would post-process page bytes.
   `CMakeLists.txt` (sources are listed explicitly, not globbed). The demo is
   registered this way, so it ships in every build.
 - **Bundled by a downstream build (extension seam):** a build that carries extra
-  parsers defines the weak `register_extra_parsers()` with its own strong version and
-  force-loads it — no change to this tree. `DemoParser` is the shape such a definition
-  would `add_parser()`.
+  parsers selects its own `make_extension_hooks()` implementation in the app bridge.
+  Its parser callback adds sources to the supplied `ParserStore::Edit`, without
+  committing it. `DemoParser` is the shape such a callback would `add_parser()`.
 
 ## 8. It doubles as a test fixture
 
