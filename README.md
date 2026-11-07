@@ -1,84 +1,221 @@
 # aniparse-parsers
 
-Canonical, runnable **example parsers** for [libaniparse](https://github.com/AnAgTeam/aniparse) —
-small, real implementations that show how to build a source parser against the library's public
-parser API.
+**Source implementations for [AniParse](https://github.com/AnAgTeam/aniparse),
+and worked examples for writing your own.** This C++ library connects the core's
+catalog, profile and getter interfaces to concrete metadata and image APIs.
+It also includes an optional offline manga source with embedded artwork.
 
-Every parser here targets an **official, public, sanctioned developer API**: no scraping, no
-authentication, no access-control circumvention. They exist to demonstrate the library, and to serve
-as a clean reference when writing your own parsers.
+Use this repository to add sources to an application, or study the implementations
+and fixture tests when developing a new parser. The core API and these sources
+are evolving together; use the bundled `libaniparse` revision when building.
 
-## Parsers
+**Contents**
 
-| Parser | Source | API shape | Notes |
-|--------|--------|-----------|-------|
-| `AniListParser` | [AniList](https://anilist.co) | GraphQL (POST) | mixed anime/manga catalog / media-type and genre filters / relations / routing |
-| `KitsuParser`   | [Kitsu](https://kitsu.io)     | JSON:API (offset paging, sideloaded relationships) | separate anime and manga catalogs / relations / slug-or-id routing |
+- [Included sources](#included-sources)
+- [Build](#build)
+- [Connect to an application](#connect-to-an-application)
+- [Tests and writing a source](#tests-and-writing-a-source)
+- [License](#license)
 
-These are **metadata catalogs**: titles, covers, descriptions, genres, ratings,
-status and source-declared relations for both anime and manga. They host no
-chapter images or video; reading and playback operations return `NotImplemented`.
+## Included sources
 
-AniList keeps the existing `main` catalog as a mixed listing. Its optional
-`media_type` selection accepts `ANIME` or `MANGA`; an empty selection searches
-both. Each card retains its own medium and identity, and adaptations remain
-separate works linked through `load_related()`.
+| Parser | API / data | What it provides |
+|---|---|---|
+| `AniListParser` | GraphQL | Mixed anime/manga metadata catalog, filters, relations and URL routing |
+| `KitsuParser` | JSON:API | Separate manga and anime metadata catalogs, relations and slug-or-ID routing |
+| `DanbooruParser` | JSON API | Image search, tag suggestions, posts and pools through the shared booru engine |
+| `GelbooruParser` | DAPI | Image search and posts with user ID/API key; anonymous tag suggestions |
+| `demo::DemoParser` | Embedded fixtures | Offline manga search, metadata, chapters and pages; enabled by default |
 
-Kitsu exposes `main` (manga, preserved for stored source identities) and `anime`.
-Both use the `main` request profile. Search, latest and foreign-ID lookups address
-the selected collection. Relations can cross catalogs and carry handles that
-`from_serialized(handle, related.kind)` can reopen within the same parser.
+AniList and Kitsu provide **metadata**, not chapter images or video playback.
+Their reading/playback operations return `NotImplemented`. Danbooru and Gelbooru
+use the separate `ImagesGetter` API, obtained through `make_images_getter()`;
+they are not manga/anime `CatalogRootGetter` implementations.
 
-Both parsers preserve legacy numeric/slug handles and route canonical URLs for
-both media. External IDs always describe the same medium as their owning entry.
+`emplace_default_parsers()` registers all four remote sources, plus Demo when
+`ANIPARSE_PARSERS_WITH_DEMO=ON`. Register individual parsers when an application
+needs a smaller selection. Authentication requirements belong to each profile;
+the bundle does not assume that every source is anonymous.
 
-The implementations exercise GraphQL query variables and JSON:API offset paging
-and sideloading through `Parser`, `CatalogRootGetter`, `CatalogEntry`,
-`MangaGetter` and `AnimeGetter`, with contexts created by `ParserProfile`.
+### Catalog and profile identities
+
+- **AniList:** `main` is a mixed catalog. Its optional `media_type` filter accepts
+  `ANIME` or `MANGA`; omitting it searches both. Each entry retains its medium,
+  and adaptations remain separate works connected through `load_related()`.
+- **Kitsu:** `main` is manga and `anime` is anime. Both use the `main` request
+  profile. Search, latest and foreign-ID lookups address the selected collection.
+  Same-parser relations may cross catalogs and carry handles restored with
+  `from_serialized(handle, related.kind)` on a compatible root.
+
+Both metadata sources preserve previously emitted numeric/slug handles and route
+canonical URLs for both media. Persist parser ID, catalog ID, media kind and the
+unchanged serialized getter data together. External IDs describe the same medium
+as the owning work; cross-media identities belong in relations.
 
 ## Build
 
-libaniparse is included as a git submodule, so clone recursively:
+The library and core use **C++20**. Examples and tests are enabled by default and
+require **C++23** with standard-library support for the features they use, including
+`std::print` in the live example. Building embedded artwork requires host Python 3.8+.
+CMake 3.18+ supports the direct configure commands below; the bundled version-3
+presets require CMake 3.21+ and Ninja.
 
 ```sh
-git clone --recursive https://github.com/AnAgTeam/aniparse-parsers
+git clone --recurse-submodules https://github.com/AnAgTeam/aniparse-parsers
 cd aniparse-parsers
-# or, if you already cloned without --recursive:
-git submodule update --init --recursive
 ```
 
-Configure and build with a CMake preset (needs a C++20 toolchain and `VCPKG_ROOT` set):
+With vcpkg, pass its toolchain explicitly (POSIX shell):
 
 ```sh
-cmake --preset x64-debug        # Windows/MSVC; or linux-debug / macos-debug
-cmake --build out/build/x64-debug
+cmake -S . -B build \
+  -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+  -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
 ```
 
-This builds the `aniparse-parsers` static library and a live demo executable
-(`aniparse-parsers-example`) that searches both sources, prints the top result, and routes a couple
-of URLs against the real APIs.
+For dependencies installed on the system, omit `CMAKE_TOOLCHAIN_FILE`. See the
+[core's build requirements](libaniparse/README.md#requirements) and this
+repository's [vcpkg manifest](vcpkg.json).
 
-## Use
+The Windows `x64-debug` / `x64-release` presets configure the vcpkg toolchain from
+`VCPKG_ROOT`. The `linux-debug` and `macos-debug` presets do **not** set it; pass
+`-DCMAKE_TOOLCHAIN_FILE=...` yourself when using vcpkg. Preset output directories
+are `out/build/<preset-name>`.
+
+### Options
+
+| Option | Default | Purpose |
+|---|---|---|
+| `ANIPARSE_PARSERS_BUILD_EXAMPLES` | `ON` | Build the live source demo |
+| `ANIPARSE_PARSERS_BUILD_TESTS` | `ON` | Build fixture tests and opt-in live checks |
+| `ANIPARSE_PARSERS_WITH_DEMO` | `ON` | Compile and register the offline Demo source and its artwork |
+| `ANIPARSE_PARSERS_ANALYZE` | `OFF` | Enable the MSVC static lifetime-analysis checks |
+| `ANIPARSE_CURL_BACKEND` | `ON` | Build the core's curl HTTP backend |
+| `ANIPARSE_NSURLSESSION_BACKEND` | `OFF` | Build the core's Apple NSURLSession HTTP backend |
+
+For a library-only C++20 build, disable both examples and tests:
+
+```sh
+cmake -S . -B build-library \
+  -DANIPARSE_PARSERS_BUILD_EXAMPLES=OFF \
+  -DANIPARSE_PARSERS_BUILD_TESTS=OFF
+cmake --build build-library --target aniparse-parsers
+```
+
+### Run the live example
+
+```sh
+./build/examples/aniparse-parsers-example
+```
+
+The [example](examples/example.cpp) searches AniList and Kitsu, shows metadata and
+URL routing, and demonstrates image-source operations. It makes real network
+requests. Gelbooru search is skipped unless `GELBOORU_USER_ID` and
+`GELBOORU_API_KEY` are set; its anonymous suggestions are still demonstrated.
+The live executable currently constructs a curl client, so disable examples
+when building with curl off. Multi-configuration generators may add a `Debug`
+or `Release` directory before the executable name.
+
+## Connect to an application
+
+For an in-tree dependency, add this repository as a subdirectory and link its target:
+
+```cmake
+set(ANIPARSE_PARSERS_BUILD_EXAMPLES OFF CACHE BOOL "")
+set(ANIPARSE_PARSERS_BUILD_TESTS OFF CACHE BOOL "")
+add_subdirectory(vendor/aniparse-parsers)
+target_link_libraries(your_app PRIVATE aniparse-parsers)
+```
+
+For installed packages, use `find_package(aniparse-parsers CONFIG REQUIRED)` and
+link `aniparse::aniparse-parsers`. The core is a transitive dependency.
+
+### Register sources
 
 ```cpp
-#include <aniparse/net/backends/curl/CurlHttpClient.hpp>
 #include <aniparse/source/ParserStore.hpp>
 #include <aniparse/parsers/DefaultParsers.hpp>
 
 aniparse::ParserStore store;
-aniparse::parsers::emplace_default_parsers(store);   // registers AniList + Kitsu
-
-// ... drive them through RequestContext, exactly like the demo in examples/example.cpp
+aniparse::parsers::emplace_default_parsers(store); // Four remote sources + optional Demo.
 ```
 
-Or register a single parser directly:
+Alternatively, register only the sources you need:
 
 ```cpp
-#include <aniparse/parsers/anilist/AniListParser.hpp>
-store.add_parser(std::make_shared<aniparse::parsers::AniListParser>());
+#include <aniparse/parsers/kitsu/KitsuParser.hpp>
+
+aniparse::ParserStore selected;
+selected.add_parser(std::make_shared<aniparse::parsers::KitsuParser>());
 ```
+
+To combine the bundled set with other sources in one routing update, call
+`emplace_default_parsers(edit)` on an edit from `store.begin_edit()`, add your
+other parsers to that edit, then call `edit.commit()`. The edit overload does not
+commit; the store overload above creates and commits its own edit.
+
+### Search a selected catalog
+
+This C++20 example uses the store populated above. It searches Kitsu's manga
+catalog and prints the first result's full title:
+
+```cpp
+#include <aniparse/catalog/CatalogRootGetter.hpp>
+#include <aniparse/net/backends/curl/CurlHttpClient.hpp>
+#include <coro/sync_wait.hpp>
+#include <iostream>
+
+auto parser = store.find_by_key("Kitsu");
+auto root = parser->make_catalog_getter("main"); // "anime" selects the other catalog.
+auto profile = parser->make_profile(root->info().profile_id);
+auto client = std::make_shared<aniparse::CurlHttpClient>();
+auto context = profile->make_context(client);
+
+auto page = coro::sync_wait(root->search(context, {.query = "Berserk"}, {.limit = 1}));
+if (!page) {
+    std::cerr << page.error().message << '\n';
+} else if (!page->results.empty() && page->results.front().item.manga) {
+    auto& manga = page->results.front().item.manga;
+    auto info = coro::sync_wait(manga->load_info(context));
+    if (info) std::cout << info->common.title << '\n';
+    else std::cerr << info.error().message << '\n';
+}
+```
+
+Keep roots, getters and profiles alive until their member coroutine tasks finish
+or are destroyed. Factories return fresh owned objects. Listing previews are
+available through `CatalogEntry::preview_info()` without another request; use
+`load_info()` for full metadata. In an asynchronous application, use `co_await`
+instead of blocking with `sync_wait`.
+
+The consumer sets its request identity through
+`HttpClientConfig::request_defaults.headers`, including `User-Agent` when needed.
+To fetch Demo's `demo://` covers and pages, wrap your HTTP client with
+`demo::wrap_demo_assets()` from `aniparse/parsers/demo/DemoAssetClient.hpp` before
+creating contexts. Use that wrapper only when the Demo source is compiled in.
+
+## Tests and writing a source
+
+Ordinary test runs use fixtures; live cases are skipped by default:
+
+```sh
+ctest --test-dir build --output-on-failure
+```
+
+To opt into a source's network checks (POSIX shell):
+
+```sh
+ANIPARSE_TEST_LIVE=1 ./build/tests/aniparse-parsers-tests '[Kitsu][metadata][network]'
+```
+
+See [fixture and live tests](docs/LIVE-TESTS.md) for tags, backend requirements and
+credential-dependent operations. To implement a source, start with the
+[parser-writing guide](docs/WRITING-A-PARSER.md), the core's
+[minimal manga parser](libaniparse/examples/example_manga_parser.cpp), and its
+[focused feature examples](libaniparse/examples/README.md).
 
 ## License
 
-See [LICENSE](LICENSE). The parsed services are the property of their respective owners; this
-project only implements clients for their public APIs.
+See [LICENSE](LICENSE). The source services belong to their respective owners;
+this repository provides client implementations for their APIs and an offline demo.
