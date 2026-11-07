@@ -211,7 +211,7 @@ context: migration there must be local. After successful restoration, the consum
 can serialize again and explicitly replace the saved blob.
 
 `load_related()` returns source-declared relations, including adaptations across
-media. `load_similar()` returns recommendations. A `RelatedWork` can provide:
+media. A `RelatedWork` can provide:
 
 - `handle`: serialized data belonging to this parser, opened by a compatible catalog.
 - `external_ids`: identity on another source, qualified by the relation's media kind.
@@ -222,8 +222,18 @@ Never invent another parser's serialized handle. Registered legacy domains can
 route locally; the destination parser resolves identity and uses its current
 endpoint settings. A relation's external IDs are not the original work's identity.
 
+`load_similar()` returns `PageResults<Recommendation<MangaGetter>>` or
+`PageResults<Recommendation<AnimeGetter>>`. Each recommendation owns a ready-to-use
+`getter` of the same medium and carries the source's free-text `reason`. Leave
+`reason` empty when the source supplies no explanation; do not infer one from tags
+or ratings. The reason describes this recommendation, not the destination work's
+metadata or serialized identity. Keep the getter alive while awaiting its methods.
+Consumers read `page.results[i].item.getter` and `page.results[i].item.reason`.
+Use `next_offset` for the next request; an empty page ends the listing.
+
 Start with the core's `examples/example_manga_parser.cpp` and `ExampleManga.hpp`
 for a minimal copyable source. Add features separately using `example_auth.cpp`,
-`example_mixed_catalog.cpp`, `example_search.cpp` and `example_related.cpp`.
+`example_mixed_catalog.cpp`, `example_search.cpp`, `example_related.cpp` and
+`example_similar.cpp`.
 These examples run without network access; `examples/README.md` lists their targets.
 The core/model API is C++20; executable examples use C++23 for console printing.
