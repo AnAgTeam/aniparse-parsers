@@ -5,6 +5,7 @@
  */
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
+#include "aniparse/parsers/gelbooru/GelbooruParser.hpp"
 
 #include "aniparse/parsers/gelbooru/GelbooruImagesGetter.hpp"
 
@@ -29,7 +30,7 @@ std::shared_ptr<parsertest::CannedClientMock> page_mock() {
 
 CORO_TEST_CASE("gelbooru search maps the DAPI envelope into container getters", "[gelbooru]") {
 	auto mock = page_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::GelbooruParser>(mock);
 
 	GelbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cat_ears" }, GetFilters{});
@@ -64,7 +65,7 @@ CORO_TEST_CASE("gelbooru search maps the DAPI envelope into container getters", 
 
 CORO_TEST_CASE("gelbooru search builds the DAPI post-index request", "[gelbooru]") {
 	auto mock = page_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::GelbooruParser>(mock);
 
 	GelbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cat_ears" }, GetFilters{});
@@ -74,7 +75,7 @@ CORO_TEST_CASE("gelbooru search builds the DAPI post-index request", "[gelbooru]
 	REQUIRE(configured != nullptr);
 	const GetRequest& req = configured->request;
 
-	CHECK(req.url.ends_with("/index.php"));
+	CHECK(req.url == "https://gelbooru.com/index.php");
 	CHECK(req.url_params.get("page") == "dapi");
 	CHECK(req.url_params.get("s") == "post");
 	CHECK(req.url_params.get("q") == "index");
@@ -86,7 +87,7 @@ CORO_TEST_CASE("gelbooru search builds the DAPI post-index request", "[gelbooru]
 
 CORO_TEST_CASE("gelbooru search folds a supported sort into a sort: metatag", "[gelbooru]") {
 	auto mock = page_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::GelbooruParser>(mock);
 
 	GetFilters filters;
 	filters.sort = SortOrder{ .key = std::string(sort_keys::popularity), .ascending = false };

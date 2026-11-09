@@ -65,7 +65,9 @@ static coro::task<void> showcase_images(ParserStore& store, std::shared_ptr<cons
 		std::println("[{}] not registered", key);
 		co_return;
 	}
-	RequestContext context = parser->make_profile("main")->make_context(services);
+	auto profile = parser->make_profile("main");
+	auto session = profile->make_session(services);
+	RequestContext context = session.snapshot();
 	auto root = parser->make_images_getter();
 
 	std::println("== {} : tags '{}' ==", key, tags);
@@ -108,7 +110,9 @@ static coro::task<void> showcase_gelbooru(ParserStore& store, std::shared_ptr<co
 		std::println("[Gelbooru] not registered");
 		co_return;
 	}
-	RequestContext context = parser->make_profile("main")->make_context(services);
+	auto profile = parser->make_profile("main");
+	auto session = profile->make_session(services);
+	RequestContext context = session.snapshot();
 	auto root = parser->make_images_getter();
 
 	std::println("== Gelbooru ==");
@@ -129,14 +133,15 @@ static coro::task<void> showcase_gelbooru(ParserStore& store, std::shared_ptr<co
 		co_return;
 	}
 
-	// Fold the credentials into the config; every request then carries them.
-	auto authed = co_await parser->make_profile("main")->authenticate(
-	    context, AuthenticationUserPassword{ .username = user_id, .password = api_key });
+	// Authenticate independently, then explicitly adopt the new account session.
+	auto authed = co_await profile->authenticate(
+	    session, AuthenticationUserPassword{ .username = user_id, .password = api_key });
 	if (!authed) {
 		std::println("  auth failed: {}\n", error_line(authed.error()));
 		co_return;
 	}
-	context = context.new_with_config(*authed);
+	session = std::move(*authed);
+	context = session.snapshot();
 
 	SearchRequestQuery query;
 	query.query = "cirno rating:general";
@@ -171,8 +176,10 @@ static coro::task<void> showcase(ParserStore& store, std::shared_ptr<const Runti
 		co_return;
 	}
 	// Ready a context for this source: its config carries the parser id + the
-	// per-source request headers (see ParserProfile::make_config).
-	RequestContext context = parser->make_profile("main")->make_context(services);
+	// per-source request headers (see ParserProfile::configure).
+	auto profile = parser->make_profile("main");
+	auto session = profile->make_session(services);
+	RequestContext context = session.snapshot();
 	auto root = parser->make_catalog_getter("main");
 
 	std::println("== {} : search '{}' ==", key, query);
@@ -221,7 +228,9 @@ static coro::task<void> showcase_identity(ParserStore& store, std::shared_ptr<co
 		std::println("[AniList] not registered");
 		co_return;
 	}
-	RequestContext context = parser->make_profile("main")->make_context(services);
+	auto profile = parser->make_profile("main");
+	auto session = profile->make_session(services);
+	RequestContext context = session.snapshot();
 	auto root = parser->make_catalog_getter("main");
 
 	std::println("== AniList : lookup by MyAnimeList manga id {} ==", mal_id);
@@ -260,7 +269,8 @@ static coro::task<void> route_and_show(ParserStore& store, std::shared_ptr<const
 		std::println("  no parser claims this URL\n");
 		co_return;
 	}
-	RequestContext context = route->parser->make_profile("main")->make_context(services);
+	auto session = route->parser->make_profile("main")->make_session(services);
+	RequestContext context = session.snapshot();
 	std::println("  routed to '{}'", route->parser->info().name);
 	if (!route->catalog_id) {
 		std::println("  no catalog scope selected");

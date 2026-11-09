@@ -36,7 +36,7 @@ RequestTask<PageResults<MangaPage>> KitsuMangaGetter::load_chapter_pages(
 }
 
 std::string KitsuMangaGetter::canonical_url(RequestContext context) const {
-    return std::string(context.canonical_base_url("https://kitsu.app")) + "/manga/" + ref_;
+    return std::string(context.canonical_base_url()) + "/manga/" + ref_;
 }
 
 RequestTask<SerializedGetterData> KitsuMangaGetter::serialize() const {

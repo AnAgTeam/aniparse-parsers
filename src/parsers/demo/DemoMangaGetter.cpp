@@ -159,7 +159,7 @@ RequestTask<PageResults<RelatedWork>> DemoMangaGetter::load_related(
 }
 
 std::string DemoMangaGetter::canonical_url(RequestContext context) const {
-	return std::string(context.canonical_base_url("https://asagao.demo")) + "/manga/"
+	return std::string(context.canonical_base_url()) + "/manga/"
 	     + std::to_string(id_);
 }
 

@@ -4,7 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/net/Headers.hpp"
 #include "aniparse/manga/MangaGetter.hpp"
 #include "aniparse/anime/AnimeInfo.hpp"
 
@@ -15,10 +14,6 @@
 #include <string>
 #include <string_view>
 
-namespace aniparse {
-class RequestContext;
-}
-
 namespace aniparse::parsers::kitsu {
 
 /// Kitsu's public JSON:API host(s), in fallback order. The brand migrated
@@ -28,16 +23,8 @@ namespace aniparse::parsers::kitsu {
 /// without a new binary. Both edges serve the same data today.
 std::span<const std::string_view> api_hosts();
 
-/// The API base URL to fetch from for this context: a live catalog override for
-/// this parser if present, else the built-in host at the selected alt-link index
-/// (clamped). Valid while @p context lives. @see api_hosts
-std::string_view get_api_base(const RequestContext& context);
-
 /// JSON:API media type — used as both Accept and Content-Type.
 inline constexpr std::string_view media_type = "application/vnd.api+json";
-
-/// JSON:API Accept/Content-Type headers. User-Agent is supplied by the consumer.
-Headers api_headers();
 
 /// A JSON:API single-resource envelope is {"data": {...}}. Pull "data" out as an
 /// object, nullptr if the shape does not match.

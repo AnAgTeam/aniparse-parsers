@@ -34,6 +34,8 @@ public:
 	 */
 	std::vector<CatalogInfo> catalog_descriptors() const override;
 protected:
+    /** @copydoc Parser::make_profile_impl */
+    std::unique_ptr<ParserProfile> make_profile_impl(ProfileInfo info) const override;
 	/**
 	 * @copydoc Parser::make_catalog_getter_impl
 	 */

@@ -30,7 +30,7 @@ RequestTask<PageResults<VideoSource>> AniListAnimeGetter::load_episode_sources(
 }
 
 std::string AniListAnimeGetter::canonical_url(RequestContext context) const {
-    return std::string(context.canonical_base_url("https://anilist.co")) + "/anime/" + std::to_string(media_id_);
+    return std::string(context.canonical_base_url()) + "/anime/" + std::to_string(media_id_);
 }
 
 RequestTask<SerializedGetterData> AniListAnimeGetter::serialize() const {

@@ -36,7 +36,7 @@ RequestTask<PageResults<VideoSource>> KitsuAnimeGetter::load_episode_sources(
 }
 
 std::string KitsuAnimeGetter::canonical_url(RequestContext context) const {
-    return std::string(context.canonical_base_url("https://kitsu.app")) + "/anime/" + ref_;
+    return std::string(context.canonical_base_url()) + "/anime/" + ref_;
 }
 
 RequestTask<SerializedGetterData> KitsuAnimeGetter::serialize() const {

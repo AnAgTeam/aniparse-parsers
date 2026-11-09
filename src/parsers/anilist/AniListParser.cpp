@@ -49,24 +49,21 @@ void AniListParser::emplace_domains(EmplaceDomainsSink& sink) const {
 namespace {
 class AniListProfile final : public ParserProfile {
 public:
-    AniListProfile(std::string parser_id, ProfileInfo info)
-        : ParserProfile(std::move(parser_id), std::move(info)) {}
+    AniListProfile(ProfileInfo info)
+        : ParserProfile(std::move(info)) {}
     void configure(ParserConfig& config) const override;
     std::span<const std::string_view> mirrors() const override;
+    std::string canonical_base_url() const override { return "https://anilist.co"; }
 };
 } // namespace
 
 void AniListProfile::configure(ParserConfig& config) const {
-	// The GraphQL headers are constant; baking them into the config means every
-	// request through the readied context carries them without per-call repeat.
-	for (const auto& [name, value] : anilist::api_headers()) {
-		config.headers.set(name, value);
-	}
+	config.headers.set("Content-Type", "application/json");
+	config.headers.set("Accept", "application/json");
 }
 
 std::span<const std::string_view> AniListProfile::mirrors() const {
-	// The GraphQL host, consumed by the getters via get_api_base() ->
-	// RequestContext::base_url, so a live catalog override can refresh it.
+	// RequestContext::base_url resolves these seeds against profile overrides.
 	return anilist::api_hosts();
 }
 
@@ -75,7 +72,7 @@ std::unique_ptr<CatalogRootGetter> AniListParser::make_catalog_getter_impl(Catal
 }
 
 std::unique_ptr<ParserProfile> AniListParser::make_profile_impl(ProfileInfo info) const {
-    return std::make_unique<AniListProfile>(identifier(), std::move(info));
+    return std::make_unique<AniListProfile>(std::move(info));
 }
 
 } // namespace aniparse::parsers

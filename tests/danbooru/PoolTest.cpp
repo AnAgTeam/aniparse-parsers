@@ -5,6 +5,7 @@
  */
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
+#include "aniparse/parsers/danbooru/DanbooruParser.hpp"
 
 #include "aniparse/parsers/danbooru/DanbooruPoolGetter.hpp"
 
@@ -21,7 +22,7 @@ using aniparse::parsertest::read_fixture;
 
 CORO_TEST_CASE("pool info maps name, size and description", "[danbooru]") {
 	auto mock = make_mock(read_fixture("danbooru/fixtures/pool_touhou.json"));
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruPoolGetter getter(1234);
 	auto info = co_await getter.load_info(context);
@@ -37,7 +38,7 @@ CORO_TEST_CASE("pool info maps name, size and description", "[danbooru]") {
 
 CORO_TEST_CASE("pool items page through the posts, skipping banned", "[danbooru]") {
 	auto mock = make_mock(read_fixture("danbooru/fixtures/posts_page.json"));
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruPoolGetter getter(1234);
 	auto page = co_await getter.items(context, GetFilters{ .from = 0, .limit = 20 });
@@ -55,7 +56,7 @@ CORO_TEST_CASE("pool items page through the posts, skipping banned", "[danbooru]
 
 CORO_TEST_CASE("pool items build the ordpool request with paging", "[danbooru]") {
 	auto mock = make_mock(read_fixture("danbooru/fixtures/posts_page.json"));
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruPoolGetter getter(1234);
 	auto page = co_await getter.items(context, GetFilters{ .from = 40, .limit = 20 });
@@ -65,7 +66,7 @@ CORO_TEST_CASE("pool items build the ordpool request with paging", "[danbooru]")
 	REQUIRE(configured != nullptr);
 	const GetRequest& req = configured->request;
 
-	CHECK(req.url.ends_with("/posts.json"));
+	CHECK(req.url == "https://danbooru.donmai.us/posts.json");
 	CHECK(req.url_params.get("tags") == "ordpool:1234"); // pool order via the metatag
 	CHECK(req.url_params.get("page") == "3");            // from 40 / limit 20 + 1
 	CHECK(req.url_params.get("limit") == "20");

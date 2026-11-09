@@ -3,11 +3,12 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "../TestRequestContext.hpp"
+#include "../TestServices.hpp"
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
 
 #include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
+#include "aniparse/parsers/anilist/AniListParser.hpp"
 
 #include <memory>
 
@@ -54,17 +55,12 @@ struct CancellingClientMock : HttpClient {
 	int requests = 0;
 };
 
-RequestContext context_over(std::shared_ptr<CancellingClientMock> mock) {
-	return test_context(std::move(mock),
-	                        std::make_shared<parsertest::DummyLogger>(),
-	                        std::make_shared<ParserConfig>());
-}
 
 } // namespace
 
 CORO_TEST_CASE("search reports a cancelled genre fetch as cancelled", "[anilist]") {
 	auto mock = std::make_shared<CancellingClientMock>();
-	RequestContext context = context_over(mock);
+	RequestContext context = parsertest::context_over<parsers::AniListParser>(mock);
 
 	AniListCatalogGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "frieren" }, GetFilters{});
@@ -81,7 +77,7 @@ CORO_TEST_CASE("search reports a cancelled genre fetch as cancelled", "[anilist]
 
 CORO_TEST_CASE("load_search_capabilities reports a cancelled request rather than degrading", "[anilist]") {
 	auto mock = std::make_shared<CancellingClientMock>();
-	RequestContext context = context_over(mock);
+	RequestContext context = parsertest::context_over<parsers::AniListParser>(mock);
 
 	AniListCatalogGetter getter;
 	auto support = co_await getter.load_search_capabilities(context);

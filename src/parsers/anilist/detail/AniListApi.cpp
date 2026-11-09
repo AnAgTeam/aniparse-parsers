@@ -5,7 +5,6 @@
  */
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
 #include "aniparse/json/Json.hpp"
-#include "aniparse/runtime/RequestContext.hpp"
 #include "aniparse/utility/HtmlText.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 
@@ -120,17 +119,6 @@ std::span<const std::string_view> api_hosts() {
 	    "https://graphql.anilist.co"sv,
 	};
 	return hosts;
-}
-
-std::string_view get_api_base(const RequestContext& context) {
-	return context.base_url(api_hosts());
-}
-
-Headers api_headers() {
-	return Headers{
-	    { "Content-Type", "application/json" },
-	    { "Accept",       "application/json" },
-	};
 }
 
 std::string graphql_body(std::string_view query, boost::json::object variables) {

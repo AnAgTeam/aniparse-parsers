@@ -59,7 +59,7 @@ namespace {
 RequestTask<boost::json::value> request_media(RequestContext context, int id, MediaKind kind,
                                            std::string_view query) {
     PostRequest request{
-        .url = std::string(get_api_base(context)),
+        .url = std::string(context.base_url()),
         .body = graphql_body(query, {{"id", id}, {"type", kind == MediaKind::Anime ? "ANIME" : "MANGA"}}),
     };
     auto response = co_await context.request_json(request);

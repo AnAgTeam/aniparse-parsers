@@ -15,7 +15,7 @@ std::string_view collection(MediaKind kind) { return kind == MediaKind::Anime ? 
 
 RequestTask<boost::json::value> load_media(RequestContext context, std::string id, MediaKind kind) {
     const bool numeric = all_digits(id);
-    GetRequest request{.url = fmt::format("{}/{}", get_api_base(context), collection(kind))};
+    GetRequest request{.url = fmt::format("{}/{}", context.base_url(), collection(kind))};
     if (numeric) request.url += "/" + id;
     else request.url_params.add("filter[slug]", id);
     request.url_params.add("include", "categories,mappings");
@@ -37,7 +37,7 @@ RequestTask<PageResults<RelatedWork>> load_related(RequestContext context, std::
         id = json::str(items->front().as_object(), "id");
         if (id.empty()) co_return make_request_error(RequestErrorCode::UnexpectedResponse, "Missing Kitsu ID");
     }
-    GetRequest request{.url = fmt::format("{}/{}/{}/media-relationships", get_api_base(context), collection(kind), id)};
+    GetRequest request{.url = fmt::format("{}/{}/{}/media-relationships", context.base_url(), collection(kind), id)};
     request.url_params.add("include", "destination");
     request.url_params.add("page[offset]", std::to_string(filters.from));
     request.url_params.add("page[limit]", std::to_string(clamp_limit(filters, max_page_limit, max_page_limit)));

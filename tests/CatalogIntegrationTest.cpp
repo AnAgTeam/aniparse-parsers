@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2026 Toilettrauma
  */
+#include "TestServices.hpp"
 #include "CoroTest.hpp"
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
@@ -25,7 +26,7 @@ CORO_TEST_CASE("Kitsu native catalog preserves preview pagination and stored ide
             "canonicalTitle":"Fixture title","posterImage":{"original":"https://example.org/card.jpg"}
         }}],"meta":{"count":17}
     })");
-    auto context = parser.make_profile("main")->make_context(mock);
+    auto context = parser.make_profile("main")->make_session(test_services(mock)).snapshot();
     auto root = parser.make_catalog_getter("main");
     REQUIRE(root);
     auto found = co_await root->search(context, {.query = "Fixture"}, {.from = 4, .limit = 1});
@@ -148,8 +149,8 @@ TEST_CASE("Registered parser profiles and catalogs preserve declared identities"
             auto another = parser->make_profile(descriptor.id);
             REQUIRE(another);
             CHECK(profile.get() != another.get());
-            auto config = profile->make_config();
-            auto another_config = profile->make_config();
+            auto config = profile->make_session(test_services()).config();
+            auto another_config = profile->make_session(test_services()).config();
             REQUIRE(config);
             REQUIRE(another_config);
             CHECK(config != another_config);

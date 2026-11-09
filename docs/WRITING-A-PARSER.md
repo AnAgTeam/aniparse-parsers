@@ -12,17 +12,19 @@ Read it top-down: `DemoParser` → `DemoCatalogGetter` → `DemoMangaGetter`.
 
 ---
 
-## 1. The three objects
+## 1. The four roles
 
 | Object | Role | Base |
 |---|---|---|
 | `DemoParser` | Declares *what the source is* and hands out getters. Does no fetching. | `Parser` |
+| `DemoProfile` | Declares origins, request defaults and authentication behavior. | `ParserProfile` |
 | `DemoCatalogGetter` | The library root: browse, search, suggest, open by identity. | `CatalogRootGetter` |
 | `DemoMangaGetter` | One title: details, chapters, pages, related. | `MangaGetter` |
 
-A parser holds **no mutable state** and every method is `const` — one instance is
-registered once and used concurrently. Per-run state lives in the `RequestContext`
-the caller passes in, never in a member. (The demo has nothing to store anyway.)
+A parser holds **no mutable account state** and every method is `const` — one instance
+can be registered and used concurrently. Account settings and cookies belong to
+`ProfileSession`; each operation receives a `RequestContext` snapshot. The demo's
+profile only declares its public origin.
 
 ## 2. The parser — `DemoParser`
 
@@ -33,6 +35,7 @@ ParserInfo info() const override;               // display name + language (+ ba
 std::string identifier() const override;        // stable routing/config/serialize key: "Demo"
 void emplace_domains(EmplaceDomainsSink&) const;  // hosts it answers for
 std::vector<CatalogInfo> catalog_descriptors() const override;
+std::unique_ptr<ParserProfile> make_profile_impl(ProfileInfo info) const override;
 std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo catalog) const override;
 ```
 
@@ -184,17 +187,30 @@ The caller selects the profile and creates execution state:
 ```cpp
 auto catalog = parser->catalogs().front();
 auto profile = parser->make_profile(catalog.profile_id);
-auto context = profile->make_context(services);
+auto session = profile->make_session(services);
 auto root = parser->make_catalog_getter(catalog.id);
-auto page = co_await root->latest(context, paging);
+auto page = co_await root->latest(session, paging);
 ```
 
 Factories return fresh `unique_ptr` objects. Member coroutine tasks borrow their
 receiver: keep `root`, the item getter or `profile` alive until its operation
 completes or is destroyed. Saving a task does not retain that object. Keep mutable
 per-operation state in the coroutine/context, and propagate cancellation errors.
-`authenticate()` returns a new configuration; the consumer explicitly adopts it
-with `context.new_with_config()` and persists exported credentials by parser/profile.
+The session implicitly captures a snapshot at the call site. To keep several
+operations on the same origins and overrides, capture `session.snapshot()` once
+and pass that context to each call.
+
+Declare fixed headers and query parameters in `ParserProfile::configure()`.
+Register computed request rules in `config.modifiers`; each receives the request
+and the operation's `const RequestContext&`. Resolve origins through that snapshot
+instead of capturing a URL at session creation. Getters call `context.base_url()`
+and `context.canonical_base_url()` directly, without local forwarding helpers.
+
+Implement `authenticate_impl(AuthenticationSession&, AuthenticationData)` by
+configuring the clean candidate and issuing login requests through its context.
+The public `authenticate()` returns a new independent session for explicit adoption.
+Persist `session.export_state()` by parser/profile/account and restore it through
+`profile->restore_session(services, saved)`; catalog selection is stored separately.
 See the core's `docs/request-profiles.md` for the complete authentication contract.
 
 ## 10. Durable identity and related works

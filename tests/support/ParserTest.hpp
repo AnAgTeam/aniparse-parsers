@@ -3,7 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
-#include "../TestRequestContext.hpp"
+#include "../TestServices.hpp"
 #pragma once
 #include "catch_amalgamated.hpp"
 
@@ -134,18 +134,13 @@ private:
 	long status;
 };
 
-inline RequestContext context_over(std::shared_ptr<RoutedClientMock> mock) {
-	return test_context(std::move(mock),
-	                        std::make_shared<DummyLogger>(),
-	                        std::make_shared<ParserConfig>());
-}
-
-/// A context over @p mock with the inert logger and an empty config. The mock is
-/// kept alive by the returned context; hold the same handle to inspect the request.
-inline RequestContext context_over(std::shared_ptr<CannedClientMock> mock) {
-	return test_context(std::move(mock),
-	                        std::make_shared<DummyLogger>(),
-	                        std::make_shared<ParserConfig>());
+/// Build a real source profile/session over the mock transport.
+/// The snapshot owns the binding after the temporary parser/profile are gone.
+template<class Source>
+RequestContext context_over(std::shared_ptr<HttpClient> mock) {
+    Source parser;
+    return parser.make_profile(default_profile_id)
+        ->make_session(test_services(std::move(mock), std::make_shared<DummyLogger>())).snapshot();
 }
 
 /// Read a fixture file by its path relative to the tests directory (e.g.
@@ -168,8 +163,9 @@ inline boost::json::value load_fixture_json(std::string_view relative) {
 
 // The fixture path never changes with ANIPARSE_TEST_LIVE: network checks are
 // separate LIVE_CORO_TEST_CASE cases using a fresh profile and real transport.
-inline RequestContext fixture_context(std::string_view fixture_rel) {
-    return context_over(make_mock(read_fixture(fixture_rel)));
+template<class Source>
+RequestContext fixture_context(std::string_view fixture_rel) {
+    return context_over<Source>(make_mock(read_fixture(fixture_rel)));
 }
 
 } // namespace aniparse::parsertest

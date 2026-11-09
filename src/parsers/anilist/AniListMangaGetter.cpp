@@ -30,7 +30,7 @@ RequestTask<PageResults<MangaPage>> AniListMangaGetter::load_chapter_pages(
 }
 
 std::string AniListMangaGetter::canonical_url(RequestContext context) const {
-    return std::string(context.canonical_base_url("https://anilist.co")) + "/manga/" + std::to_string(media_id_);
+    return std::string(context.canonical_base_url()) + "/manga/" + std::to_string(media_id_);
 }
 
 RequestTask<SerializedGetterData> AniListMangaGetter::serialize() const {

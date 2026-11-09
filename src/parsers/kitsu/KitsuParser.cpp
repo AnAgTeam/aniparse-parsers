@@ -50,22 +50,21 @@ void KitsuParser::emplace_domains(EmplaceDomainsSink& sink) const {
 namespace {
 class KitsuProfile final : public ParserProfile {
 public:
-    KitsuProfile(std::string parser_id, ProfileInfo info)
-        : ParserProfile(std::move(parser_id), std::move(info)) {}
+    KitsuProfile(ProfileInfo info)
+        : ParserProfile(std::move(info)) {}
     void configure(ParserConfig& config) const override;
     std::span<const std::string_view> mirrors() const override;
+    std::string canonical_base_url() const override { return "https://kitsu.app"; }
 };
 } // namespace
 
 void KitsuProfile::configure(ParserConfig& config) const {
-	for (const auto& [name, value] : kitsu::api_headers()) {
-		config.headers.set(name, value);
-	}
+	config.headers.set("Accept", std::string(kitsu::media_type));
+	config.headers.set("Content-Type", std::string(kitsu::media_type));
 }
 
 std::span<const std::string_view> KitsuProfile::mirrors() const {
-	// The JSON:API host(s), consumed by the getters via get_api_base() ->
-	// RequestContext::base_url, so a live catalog override can refresh them.
+	// RequestContext::base_url resolves these seeds against profile overrides.
 	return kitsu::api_hosts();
 }
 
@@ -74,7 +73,7 @@ std::unique_ptr<CatalogRootGetter> KitsuParser::make_catalog_getter_impl(Catalog
 }
 
 std::unique_ptr<ParserProfile> KitsuParser::make_profile_impl(ProfileInfo info) const {
-    return std::make_unique<KitsuProfile>(identifier(), std::move(info));
+    return std::make_unique<KitsuProfile>(std::move(info));
 }
 
 } // namespace aniparse::parsers

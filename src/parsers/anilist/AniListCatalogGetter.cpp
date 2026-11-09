@@ -188,7 +188,7 @@ RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_f
 	filters.emplace(std::string(search_keys::mal_id), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
 
 	PostRequest request = {
-	    .url  = std::string(anilist::get_api_base(context)),
+	    .url  = std::string(context.base_url()),
 	    .body = anilist::graphql_body(genre_query, {}),
 	};
 	auto json_result = co_await context.request_json(request);
@@ -292,7 +292,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 	}
 
 	PostRequest request = {
-	    .url  = std::string(anilist::get_api_base(context)),
+	    .url  = std::string(context.base_url()),
 	    .body = anilist::graphql_body(search_query, std::move(variables)),
 	};
 	auto json_result = co_await context.request_json(request);
@@ -319,7 +319,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
 	variables["sort"]    = boost::json::array{ boost::json::string("UPDATED_AT_DESC") };
 
 	PostRequest request = {
-	    .url  = std::string(anilist::get_api_base(context)),
+	    .url  = std::string(context.base_url()),
 	    .body = anilist::graphql_body(search_query, std::move(variables)),
 	};
 	auto json_result = co_await context.request_json(request);

@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "../TestServices.hpp"
 #include "LiveTest.hpp"
 #include "LiveClient.hpp"
 
@@ -35,7 +36,7 @@ std::shared_ptr<parsertest::CannedClientMock> suggest_mock() {
 
 CORO_TEST_CASE("suggest maps autocomplete entries onto search-key axes", "[danbooru]") {
 	auto mock = suggest_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruImagesGetter getter;
 	auto result = co_await getter.suggest(context, "cir", std::nullopt);
@@ -57,7 +58,7 @@ CORO_TEST_CASE("suggest maps autocomplete entries onto search-key axes", "[danbo
 
 CORO_TEST_CASE("suggest builds the autocomplete request; artist kind narrows the type", "[danbooru]") {
 	auto mock = suggest_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruImagesGetter getter;
 	auto result = co_await getter.suggest(context, "cir", std::string(search_keys::artist));
@@ -74,7 +75,7 @@ CORO_TEST_CASE("suggest builds the autocomplete request; artist kind narrows the
 
 CORO_TEST_CASE("suggest advertises the capability in load_search_capabilities", "[danbooru]") {
 	auto mock = suggest_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruImagesGetter getter;
 	auto support = co_await getter.load_search_capabilities(context);
@@ -86,7 +87,7 @@ CORO_TEST_CASE("suggest advertises the capability in load_search_capabilities", 
 
 CORO_TEST_CASE("Danbooru: suggest shape from fixture", "[Danbooru]") {
 	parsers::DanbooruParser parser;
-	RequestContext context = fixture_context("danbooru/fixtures/autocomplete_cirno.json");
+	RequestContext context = fixture_context<parsers::DanbooruParser>("danbooru/fixtures/autocomplete_cirno.json");
 	co_await danbooru_checks::assert_suggest_shape(context, "cir");
 }
 
@@ -94,6 +95,6 @@ LIVE_CORO_TEST_CASE("Danbooru: live suggest shape", "[Danbooru]") {
     parsers::DanbooruParser parser;
     auto profile = parser.make_profile("main");
     REQUIRE(profile);
-    auto context = profile->make_context(aniparse::test::make_live_client());
+    auto context = profile->make_session(test_services(aniparse::test::make_live_client())).snapshot();
     co_await danbooru_checks::assert_suggest_shape(context, "cir");
 }

@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "../TestServices.hpp"
 #include "LiveTest.hpp"
 #include "LiveClient.hpp"
 
@@ -38,7 +39,7 @@ std::shared_ptr<parsertest::CannedClientMock> page_mock() {
 
 CORO_TEST_CASE("search maps a posts page into container getters", "[danbooru]") {
 	auto mock = page_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cirno" }, GetFilters{});
@@ -98,7 +99,7 @@ CORO_TEST_CASE("info goes back to the source instead of answering from the card"
 	        { "/posts.json",    read_fixture("danbooru/fixtures/posts_page.json") },
 	        { "/posts/5000010", read_fixture("danbooru/fixtures/post_still.json") },
 	    });
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cirno" }, GetFilters{});
@@ -123,7 +124,7 @@ CORO_TEST_CASE("info goes back to the source instead of answering from the card"
 
 CORO_TEST_CASE("Danbooru: search shape from fixture", "[Danbooru]") {
 	parsers::DanbooruParser parser;
-	RequestContext context = fixture_context("danbooru/fixtures/posts_page.json");
+	RequestContext context = fixture_context<parsers::DanbooruParser>("danbooru/fixtures/posts_page.json");
 	co_await danbooru_checks::assert_search_shape(context, "cirno rating:general");
 }
 
@@ -131,13 +132,13 @@ LIVE_CORO_TEST_CASE("Danbooru: live search shape", "[Danbooru]") {
     parsers::DanbooruParser parser;
     auto profile = parser.make_profile("main");
     REQUIRE(profile);
-    auto context = profile->make_context(aniparse::test::make_live_client());
+    auto context = profile->make_session(test_services(aniparse::test::make_live_client())).snapshot();
     co_await danbooru_checks::assert_search_shape(context, "cirno rating:general");
 }
 
 CORO_TEST_CASE("search builds the /posts.json request with tags, page and limit", "[danbooru]") {
 	auto mock = page_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruImagesGetter getter;
 	auto page = co_await getter.search(context, SearchRequestQuery{ .query = "cirno" }, GetFilters{});
@@ -147,7 +148,7 @@ CORO_TEST_CASE("search builds the /posts.json request with tags, page and limit"
 	REQUIRE(configured != nullptr);
 	const GetRequest& req = configured->request;
 
-	CHECK(req.url.ends_with("/posts.json"));
+	CHECK(req.url == "https://danbooru.donmai.us/posts.json");
 	CHECK(req.url_params.get("tags") == "cirno");
 	CHECK(req.url_params.get("page") == "1");   // from 0, default limit 20 -> page 1
 	CHECK(req.url_params.get("limit") == "20");
@@ -155,7 +156,7 @@ CORO_TEST_CASE("search builds the /posts.json request with tags, page and limit"
 
 CORO_TEST_CASE("search folds a supported sort into an order: metatag", "[danbooru]") {
 	auto mock = page_mock();
-	RequestContext context = context_over(mock);
+	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	GetFilters filters;
 	filters.sort = SortOrder{ .key = std::string(sort_keys::popularity), .ascending = false };

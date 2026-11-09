@@ -170,7 +170,10 @@ auto parser = store.find_by_key("Kitsu");
 auto root = parser->make_catalog_getter("main"); // "anime" selects the other catalog.
 auto profile = parser->make_profile(root->info().profile_id);
 auto client = std::make_shared<aniparse::CurlHttpClient>();
-auto context = profile->make_context(client);
+auto services = std::make_shared<aniparse::RuntimeServices>();
+services->client = client;
+auto session = profile->make_session(services);
+auto context = session.snapshot();
 
 auto page = coro::sync_wait(root->search(context, {.query = "Berserk"}, {.limit = 1}));
 if (!page) {

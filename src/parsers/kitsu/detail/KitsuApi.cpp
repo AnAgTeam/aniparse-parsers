@@ -5,7 +5,6 @@
  */
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
 #include "aniparse/json/Json.hpp"
-#include "aniparse/runtime/RequestContext.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 #include "aniparse/utility/Time.hpp"
 
@@ -121,17 +120,6 @@ std::span<const std::string_view> api_hosts() {
 	    "https://kitsu.app/api/edge"sv,
 	};
 	return hosts;
-}
-
-std::string_view get_api_base(const RequestContext& context) {
-	return context.base_url(api_hosts());
-}
-
-Headers api_headers() {
-	return Headers{
-	    { "Accept",       std::string(media_type) },
-	    { "Content-Type", std::string(media_type) },
-	};
 }
 
 const boost::json::object* data_object(const boost::json::value& envelope) {

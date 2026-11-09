@@ -142,7 +142,7 @@ namespace {
 	/// A media collection request with offset paging + sort applied.
 	GetRequest list_request(const RequestContext& context, const GetFilters& filters,
 	                        std::string_view default_sort, MediaKind kind) {
-		GetRequest request = { .url = fmt::format("{}/{}", kitsu::get_api_base(context), kind == MediaKind::Anime ? "anime" : "manga") };
+		GetRequest request = { .url = fmt::format("{}/{}", context.base_url(), kind == MediaKind::Anime ? "anime" : "manga") };
 		const pageoff limit = clamp_limit(filters, max_page_limit, max_page_limit);
 		request.url_params.add("page[limit]",  std::to_string(limit));
 		request.url_params.add("page[offset]", std::to_string(filters.from));
@@ -213,7 +213,7 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 
 		const std::string_view site = external_site(key, kind);
 		if (site.empty()) { // kitsu_id — our own vocabulary
-			GetRequest own = { .url = fmt::format("{}/{}", kitsu::get_api_base(context), kind == MediaKind::Anime ? "anime" : "manga") };
+			GetRequest own = { .url = fmt::format("{}/{}", context.base_url(), kind == MediaKind::Anime ? "anime" : "manga") };
 			own.url_params.add("filter[id]", *ids);
             own.url_params.add("page[offset]", std::to_string(filters.from));
 			own.url_params.add("page[limit]", std::to_string(clamp_limit(filters, max_page_limit, max_page_limit)));
@@ -224,7 +224,7 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 			co_return build_media_page(*looked_up, filters, kind);
 		}
 
-		GetRequest mapped = { .url = fmt::format("{}/mappings", kitsu::get_api_base(context)) };
+		GetRequest mapped = { .url = fmt::format("{}/mappings", context.base_url()) };
 		mapped.url_params.add("filter[externalSite]", std::string(site));
 		mapped.url_params.add("filter[externalId]", *ids);
 		mapped.url_params.add("include", "item");

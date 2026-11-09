@@ -8,6 +8,17 @@
 #include "aniparse/parsers/demo/DemoCatalogGetter.hpp"
 
 namespace aniparse::parsers::demo {
+namespace {
+class DemoProfile final : public ParserProfile {
+public:
+    using ParserProfile::ParserProfile;
+    std::string canonical_base_url() const override { return "https://asagao.demo"; }
+};
+}
+std::unique_ptr<ParserProfile> DemoParser::make_profile_impl(ProfileInfo info) const {
+    return std::make_unique<DemoProfile>(std::move(info));
+}
+
 
 ParserInfo DemoParser::info() const {
 	return {

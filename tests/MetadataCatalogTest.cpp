@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2026 Toilettrauma
  */
+#include "TestServices.hpp"
 #include "CoroTest.hpp"
 #include "LiveTest.hpp"
 #include "LiveClient.hpp"
@@ -45,7 +46,7 @@ CORO_TEST_CASE("AniList mixed search and latest retain each media kind", "[AniLi
     parsers::AniListParser parser;
     auto mock = parsertest::make_mock(mixed_page);
     auto profile = parser.make_profile("main");
-    auto context = profile->make_context(mock);
+    auto context = profile->make_session(test_services(mock)).snapshot();
     auto root = parser.make_catalog_getter("main");
     auto support = co_await root->load_search_capabilities(context);
     REQUIRE(support);
@@ -93,7 +94,7 @@ CORO_TEST_CASE("Metadata URLs and durable identities reopen both formats", "[Ani
             CHECK(*route->catalog_id == (host == "kitsu.app" && kind == MediaKind::Anime ? "anime" : "main"));
             auto root = route->parser->make_catalog_getter(*route->catalog_id);
             auto profile = route->parser->make_profile(root->info().profile_id);
-            auto context = profile->make_context(mock);
+            auto context = profile->make_session(test_services(mock)).snapshot();
             auto entry = co_await root->parse_url(context, route->url);
             REQUIRE(entry);
             REQUIRE(entry->has(kind));
@@ -127,7 +128,7 @@ CORO_TEST_CASE("AniList anime detail and cross-media relations preserve identity
         ]}
     }}})");
     auto profile = parser.make_profile("main");
-    auto context = profile->make_context(mock);
+    auto context = profile->make_session(test_services(mock)).snapshot();
     auto root = parser.make_catalog_getter("main");
     auto entry = co_await root->from_serialized({.url = "38"}, MediaKind::Anime);
     REQUIRE(entry);
@@ -175,7 +176,7 @@ CORO_TEST_CASE("Kitsu anime catalog selects anime endpoints and foreign identity
         "included":[{"type":"anime","id":"38","attributes":{"canonicalTitle":"Mapped anime"}},
                     {"type":"manga","id":"38","attributes":{"canonicalTitle":"Different manga"}}],"meta":{"count":9}})");
     auto profile = parser.make_profile("main");
-    auto context = profile->make_context(mock);
+    auto context = profile->make_session(test_services(mock)).snapshot();
     auto root = parser.make_catalog_getter("anime");
     auto page = co_await root->search(context, {.query = "Anime"}, {.from = 2, .limit = 1});
     REQUIRE(page);
@@ -213,7 +214,7 @@ CORO_TEST_CASE("Kitsu related handles cross catalogs without conflating equal ID
         {"type":"manga","id":"38","attributes":{"canonicalTitle":"Manga"}}
     ],"meta":{"count":7}})");
     auto profile = parser.make_profile("main");
-    auto context = profile->make_context(mock);
+    auto context = profile->make_session(test_services(mock)).snapshot();
     for (const auto kind : {MediaKind::Anime, MediaKind::Manga}) {
         auto root = parser.make_catalog_getter(kind == MediaKind::Anime ? "anime" : "main");
         auto entry = co_await root->from_serialized({.url = "38"}, kind);
@@ -246,7 +247,7 @@ CORO_TEST_CASE("Kitsu anime slug detail retains anime external IDs and metadata"
         "canonicalTitle":"Full anime","startDate":"1998-04-03","episodeCount":24,"episodeLength":23,"status":"finished"
     }}],"included":[{"type":"mappings","id":"1","attributes":{"externalSite":"myanimelist/anime","externalId":"99"}}]})");
     auto profile = parser.make_profile("main");
-    auto context = profile->make_context(mock);
+    auto context = profile->make_session(test_services(mock)).snapshot();
     auto root = parser.make_catalog_getter("anime");
     auto entry = co_await root->from_serialized({.url = "a-slug"}, MediaKind::Anime);
     REQUIRE(entry);
@@ -267,7 +268,7 @@ CORO_TEST_CASE("Kitsu anime slug detail retains anime external IDs and metadata"
 LIVE_CORO_TEST_CASE("AniList live anime and manga relations reopen locally", "[AniList][metadata]") {
     parsers::AniListParser parser;
     auto profile = parser.make_profile("main");
-    auto context = profile->make_context(test::make_live_client());
+    auto context = profile->make_session(test_services(test::make_live_client())).snapshot();
     auto root = parser.make_catalog_getter("main");
     // Fullmetal Alchemist: Brotherhood, an anime with a manga adaptation relation.
     auto entry = co_await root->from_serialized({.url = "5114"}, MediaKind::Anime);
@@ -313,7 +314,7 @@ LIVE_CORO_TEST_CASE("AniList live anime and manga relations reopen locally", "[A
 LIVE_CORO_TEST_CASE("Kitsu live anime relations open source manga", "[Kitsu][metadata]") {
     parsers::KitsuParser parser;
     auto profile = parser.make_profile("main");
-    auto context = profile->make_context(test::make_live_client());
+    auto context = profile->make_session(test_services(test::make_live_client())).snapshot();
     auto root = parser.make_catalog_getter("anime");
     // Cowboy Bebop, a stable public anime resource with manga relations.
     auto entry = co_await root->from_serialized({.url = "1"}, MediaKind::Anime);
@@ -347,7 +348,7 @@ CORO_TEST_CASE("Metadata getters reject malformed responses and propagate reques
         auto root = parser->make_catalog_getter("main");
         auto mock = parsertest::make_mock("{}");
         auto profile = parser->make_profile("main");
-        auto context = profile->make_context(mock);
+        auto context = profile->make_session(test_services(mock)).snapshot();
         auto entry = co_await root->from_serialized({.url = "38"}, MediaKind::Anime);
         REQUIRE(entry);
         auto malformed = co_await entry->anime->load_info(context);
@@ -373,7 +374,7 @@ CORO_TEST_CASE("Kitsu legacy slug relations resolve the stable media ID before p
         {"/anime", R"({"data":[{"type":"anime","id":"38","attributes":{"canonicalTitle":"Resolved"}}]})"},
     });
     auto profile = parser.make_profile("main");
-    auto context = profile->make_context(mock);
+    auto context = profile->make_session(test_services(mock)).snapshot();
     auto root = parser.make_catalog_getter("anime");
     auto entry = co_await root->from_serialized({.url = "legacy-slug"}, MediaKind::Anime);
     REQUIRE(entry);
@@ -398,7 +399,7 @@ CORO_TEST_CASE("Metadata requests leave User-Agent selection to the consumer", "
             HttpClientConfig config;
             if (!user_agent.empty()) config.request_defaults.headers.set("user-agent", user_agent);
             mock->set_config(config);
-            auto context = profile->make_context(mock);
+            auto context = profile->make_session(test_services(mock)).snapshot();
             // The deliberately incomplete response is irrelevant: inspect the actual request.
             (void)co_await entry->anime->load_info(context);
             REQUIRE_FALSE(std::holds_alternative<std::monostate>(mock->request));
