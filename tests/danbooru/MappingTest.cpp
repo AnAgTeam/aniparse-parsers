@@ -146,3 +146,26 @@ TEST_CASE("extract_post_id reads the digits after /posts/", "[danbooru]") {
 	CHECK_FALSE(danbooru::extract_post_id("/posts/").has_value());
 	CHECK_FALSE(danbooru::extract_post_id("/posts/abc").has_value());
 }
+
+TEST_CASE("variant selection preserves first-match and malformed-entry behavior", "[danbooru][json-view]") {
+    auto post = boost::json::parse(R"({"file_ext":"zip","file_url":"original.zip","media_asset":{"variants":[null,7,{"type":"original","url":"wrong"},{"type":"sample","url":"first.webm"},{"type":"sample","url":"second.webm"}]}})");
+    auto item = danbooru::post_to_item(post.as_object());
+    REQUIRE(item);
+    CHECK(item->image.variants.front().url == "first.webm");
+    CHECK(item->kind == ImageItemKind::Video);
+
+    // A first matching entry with no usable URL must not fall through to a later one.
+    auto& variants = post.as_object().at("media_asset").as_object().at("variants").as_array();
+    variants[3].as_object()["url"] = nullptr;
+    item = danbooru::post_to_item(post.as_object());
+    REQUIRE(item);
+    CHECK(item->image.variants.front().url == "original.zip");
+    CHECK(item->kind == ImageItemKind::Animated);
+
+    for (auto malformed : {"null", "{}", "[]", R"({"variants":42})"}) {
+        post.as_object()["media_asset"] = boost::json::parse(malformed);
+        item = danbooru::post_to_item(post.as_object());
+        REQUIRE(item);
+        CHECK(item->image.variants.front().url == "original.zip");
+    }
+}

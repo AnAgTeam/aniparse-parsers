@@ -5,6 +5,7 @@
  */
 #include "aniparse/parsers/danbooru/detail/DanbooruApi.hpp"
 #include "aniparse/json/Json.hpp"
+#include "aniparse/json/View.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 
 #include <boost/json.hpp>
@@ -63,16 +64,13 @@ namespace {
 	/// A media_asset.variants[] entry with the given file type, if the post has one
 	/// — used to pick a playable url for ugoira (whose top-level file_url is a zip).
 	std::string variant_url(const boost::json::object& post, std::string_view type) {
-		const boost::json::object* asset = json::object_field(post, "media_asset");
-		const boost::json::array* variants = json::array_field(asset, "variants");
-		if (!variants) {
-			return {};
-		}
-		for (const boost::json::value& entry : *variants) {
-			const boost::json::object* variant = entry.if_object();
-			if (variant && json::str(variant, "type") == type) {
-				return json::str(variant, "url");
-			}
+		auto variants = json::View(post)
+		    | json::views::select(".media_asset.variants[*]")
+		    | std::views::filter([type](json::View variant) {
+		          return variant.field("type").as<std::string>() == type;
+		      });
+		for (const auto& variant : variants) {
+			return variant.field("url").as<std::string>().value_or("");
 		}
 		return {};
 	}
