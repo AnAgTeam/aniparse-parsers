@@ -1,0 +1,32 @@
+{
+  "data": {
+    "Media": {
+      "id": 38,
+      "idMal": 99,
+      "title": {"english": "Display", "romaji": "Romaji", "native": "日本語"},
+      "synonyms": ["Alias", "Alias", null],
+      "description": "<p>Synopsis</p>",
+      "coverImage": {
+        "extraLarge": "https://example.org/full.jpg",
+        "large": "https://example.org/full.jpg",
+        "medium": "https://example.org/small.jpg"
+      },
+      "genres": ["Action", "Fantasy"],
+      "tags": [{"name": "Adventure"}],
+      "staff": {"edges": [
+        {"role": "Story", "node": {"name": {"full": "Writer"}}},
+        {"role": "Art", "node": {"name": {"full": "Artist"}}}
+      ]},
+      "averageScore": 85,
+      "status": "FINISHED",
+      "startDate": {"year": 2020, "month": 4, "day": 5},
+      "chapters": 42,
+      "episodes": 12,
+      "duration": 24,
+      "season": "SPRING",
+      "seasonYear": 2020,
+      "isAdult": false,
+      "unusedField": {"arbitrary": [true, 42]}
+    }
+  }
+}

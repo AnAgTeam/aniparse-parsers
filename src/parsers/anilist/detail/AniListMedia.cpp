@@ -2,8 +2,8 @@
  * Copyright (C) 2026 Toilettrauma
  */
 #include "aniparse/parsers/anilist/detail/AniListMedia.hpp"
-#include "aniparse/json/Json.hpp"
 #include <cctype>
+#include <limits>
 
 namespace aniparse::parsers::anilist {
 namespace {
@@ -56,7 +56,8 @@ namespace {
 		}
 		return word;
 	}
-RequestTask<boost::json::value> request_media(RequestContext context, int id, MediaKind kind,
+template<class T>
+RequestTask<T> request_media(RequestContext context, int id, MediaKind kind,
                                            std::string_view query) {
     PostRequest request{
         .url = std::string(context.base_url()),
@@ -64,40 +65,48 @@ RequestTask<boost::json::value> request_media(RequestContext context, int id, Me
     };
     auto response = co_await context.request_json(request);
     if (!response) co_return unexpected(std::move(response.error()));
-    if (auto error = graphql_error(*response); !error.empty())
-        co_return make_request_error(RequestErrorCode::UnexpectedResponse, error);
-    const auto* media = json::object_field(graphql_data(*response), "Media");
-    if (!media) co_return make_request_error(RequestErrorCode::NotFound, "AniList media not found");
-    co_return boost::json::value(*media);
+    auto data = decode_response<dto::MediaData<T>>(*response);
+    if (!data) {
+        co_return unexpected(std::move(data.error()));
+    }
+    if (!data->Media) {
+        co_return make_request_error(RequestErrorCode::NotFound, "AniList media not found");
+    }
+    co_return std::move(*data->Media);
 }
 } // namespace
 
-RequestTask<boost::json::value> load_media(RequestContext context, int id, MediaKind kind) {
-    co_return co_await request_media(std::move(context), id, kind, media_query);
+RequestTask<dto::Media> load_media(RequestContext context, int id, MediaKind kind) {
+    auto media = co_await request_media<dto::Media>(std::move(context), id, kind, media_query);
+    if (!media) {
+        co_return unexpected(std::move(media.error()));
+    }
+    if (media->id != id) {
+        co_return make_request_error(RequestErrorCode::UnexpectedResponse, "Unexpected AniList media ID");
+    }
+    co_return std::move(*media);
 }
 
 RequestTask<PageResults<RelatedWork>> load_related(RequestContext context, int id,
                                                 MediaKind kind, GetFilters filters) {
     if (filters.from < 0 || filters.sort)
         co_return make_request_error(RequestErrorCode::InvalidArguments, "Unsupported relation offset or sort");
-    auto media = co_await request_media(std::move(context), id, kind, relations_query);
+    auto media = co_await request_media<dto::RelatedMedia>(std::move(context), id, kind, relations_query);
     if (!media) co_return unexpected(std::move(media.error()));
-    const auto* edges = json::array_field(json::object_field(media->if_object(), "relations"), "edges");
-    if (!edges) co_return make_request_error(RequestErrorCode::UnexpectedResponse, "Missing AniList relations");
     std::vector<RelatedWork> all;
-    for (const auto& value : *edges) {
-        const auto* edge = value.if_object();
-        const auto* node = json::object_field(edge, "node");
-        if (!node) continue;
-        const auto type = json::str(*node, "type");
-        if (type != "ANIME" && type != "MANGA") continue;
-        const auto related_id = json::integer(*node, "id");
-        if (related_id <= 0) continue;
+    for (const auto& edge : media->relations.edges) {
+        const auto& node = edge.node;
+        const auto& type = node.type;
+        const auto related_id = node.id;
+        if ((type != "ANIME" && type != "MANGA") || related_id <= 0
+                || related_id > std::numeric_limits<int>::max()) {
+            co_return make_request_error(RequestErrorCode::UnexpectedResponse, "Invalid AniList related media identity");
+        }
         const auto related_kind = type == "ANIME" ? MediaKind::Anime : MediaKind::Manga;
-        auto card = related_kind == MediaKind::Anime ? anime_to_preview(*node).common : media_to_preview(*node).common;
+        auto card = related_kind == MediaKind::Anime ? anime_to_preview(node).common : media_to_preview(node).common;
         RelatedWork work{
             .kind = related_kind,
-            .relation = relation_word(json::str(*edge, "relationType")),
+            .relation = relation_word(edge.relationType),
             .title = std::move(card.title),
             .previews = std::move(card.previews),
             .external_ids = std::move(card.external_ids),

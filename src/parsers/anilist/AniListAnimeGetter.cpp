@@ -3,7 +3,6 @@
  */
 #include "aniparse/parsers/anilist/AniListAnimeGetter.hpp"
 #include "aniparse/parsers/anilist/detail/AniListMedia.hpp"
-#include "aniparse/json/Json.hpp"
 
 namespace aniparse::parsers {
 
@@ -16,7 +15,7 @@ std::optional<AnimeInfo> AniListAnimeGetter::preview_info() const noexcept { ret
 RequestTask<AnimeInfo> AniListAnimeGetter::load_info(RequestContext context) const {
     auto response = co_await anilist::load_media(std::move(context), media_id_, MediaKind::Anime);
     if (!response) co_return unexpected(std::move(response.error()));
-    co_return anilist::anime_to_info(response->as_object());
+    co_return anilist::anime_to_info(*response);
 }
 
 RequestTask<PageResults<RelatedWork>> AniListAnimeGetter::load_related(

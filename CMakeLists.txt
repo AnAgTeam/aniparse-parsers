@@ -26,6 +26,7 @@ find_package(aniparse REQUIRED)
 add_library(aniparse-parsers STATIC
 	"src/parsers/DefaultParsers.cpp" "include/aniparse/parsers/DefaultParsers.hpp"
 	"src/parsers/anilist/detail/AniListApi.cpp" "include/aniparse/parsers/anilist/detail/AniListApi.hpp"
+	"include/aniparse/parsers/anilist/detail/AniListModels.hpp"
 	"src/parsers/anilist/AniListParser.cpp" "include/aniparse/parsers/anilist/AniListParser.hpp"
 	"src/parsers/anilist/AniListCatalogGetter.cpp" "include/aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 	"src/parsers/anilist/AniListMangaGetter.cpp" "include/aniparse/parsers/anilist/AniListMangaGetter.hpp"

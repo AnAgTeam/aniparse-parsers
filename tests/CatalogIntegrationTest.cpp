@@ -115,9 +115,9 @@ TEST_CASE("Source work keys survive mapping without numeric narrowing", "[conten
     CHECK(parsers::anilist::media_to_preview({}).id.empty());
     CHECK(parsers::anilist::media_to_info({}).id.empty());
 
-    const boost::json::object media{{"id", std::int64_t{4294967297}}};
-    CHECK(parsers::anilist::media_to_preview(media).id == "4294967297");
-    CHECK(parsers::anilist::media_to_info(media).id == "4294967297");
+    const boost::json::value media{{"id", std::int64_t{4294967297}}, {"title", boost::json::object{}}};
+    CHECK(parsers::anilist::media_to_preview(boost::json::value_to<parsers::anilist::dto::MediaPreview>(media)).id == "4294967297");
+    CHECK(parsers::anilist::media_to_info(boost::json::value_to<parsers::anilist::dto::Media>(media)).id == "4294967297");
 }
 
 TEST_CASE("Registered parser profiles and catalogs preserve declared identities", "[registry][profiles]") {
@@ -199,8 +199,8 @@ TEST_CASE("Title forms and cover sizes survive public source mapping", "[media-m
             "coverImage":{"extraLarge":"https://example.org/full.jpg",
                           "large":"https://example.org/full.jpg",
                           "medium":"https://example.org/small.jpg"}
-        })").as_object();
-        auto info = parsers::anilist::media_to_info(media);
+        })");
+        auto info = parsers::anilist::media_to_info(boost::json::value_to<parsers::anilist::dto::Media>(media));
         CHECK(info.common.title == "Display");
         CHECK(info.common.canonical_title == "Romaji");
         REQUIRE(info.common.alternative_titles.size() == 2);
@@ -255,7 +255,8 @@ TEST_CASE("Title forms and cover sizes survive public source mapping", "[media-m
         CHECK(info.common.alternative_titles.empty());
         CHECK(info.common.previews.empty());
         auto aliases = parsers::anilist::media_to_preview(
-            boost::json::parse(R"({"synonyms":["Alias"]})").as_object());
+            boost::json::value_to<parsers::anilist::dto::MediaPreview>(
+                boost::json::parse(R"({"id":1,"title":{},"synonyms":["Alias"]})")));
         REQUIRE(aliases.common.alternative_titles.size() == 1);
         CHECK(aliases.common.alternative_titles.front().title == "Alias");
     }

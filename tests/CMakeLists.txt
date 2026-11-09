@@ -18,6 +18,8 @@ add_executable(aniparse-parsers-tests
 	"gelbooru/SearchTest.cpp"
 	"gelbooru/SuggestTest.cpp"
 	"anilist/CancelTest.cpp"
+	"anilist/ModelsTest.cpp"
+	"anilist/ResponseTest.cpp"
 	"CatalogIntegrationTest.cpp"
 	"MetadataCatalogTest.cpp"
 )

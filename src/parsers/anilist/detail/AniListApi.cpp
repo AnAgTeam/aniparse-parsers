@@ -4,11 +4,10 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
-#include "aniparse/json/Json.hpp"
 #include "aniparse/utility/HtmlText.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 
-#include <boost/json.hpp>
+#include <algorithm>
 
 #include <array>
 #include <charconv>
@@ -17,11 +16,11 @@
 namespace aniparse::parsers::anilist {
 
 namespace {
-    std::optional<ModelDate> release_date(const boost::json::object& media) {
-        const auto* date = aniparse::json::object_field(media, "startDate");
-        auto year = aniparse::json::integer(date, "year");
-        auto month = aniparse::json::integer(date, "month");
-        auto day = aniparse::json::integer(date, "day");
+    std::optional<ModelDate> release_date(const Tolerant<dto::FuzzyDate>& date) {
+        if (!date) return std::nullopt;
+        auto year = date->year.value_or(0);
+        auto month = date->month.value_or(0);
+        auto day = date->day.value_or(0);
         auto precision = DatePrecision::Day;
         if (year <= 0 || year > int(std::chrono::year::max())) return std::nullopt;
         if (month == 0) { month = 1; precision = DatePrecision::Year; }
@@ -53,10 +52,8 @@ namespace {
     // MyAnimeList IDs refer to the same medium as this entry. Adaptation IDs
     // belong to RelatedWork, never to this item's external identity list.
 	template<class Info>
-	void set_external_ids(Info& info, const boost::json::object& media) {
-		namespace json = aniparse::json;
-
-		if (long mal = static_cast<long>(json::integer(media, "idMal")); mal > 0) {
+	void set_external_ids(Info& info, const dto::MediaPreview& media) {
+		if (const auto mal = media.idMal.value_or(0); mal > 0) {
 			info.common.external_ids.push_back(ExternalId{
 			    .ns   = std::string(id_namespaces::mal),
 			    .kind = std::is_same_v<Info, AnimeInfo> ? MediaKind::Anime : MediaKind::Manga,
@@ -66,45 +63,43 @@ namespace {
 	}
 
 	template<class Info>
-	void set_titles(Info& info, const boost::json::object& media) {
-		const auto* titles = aniparse::json::object_field(media, "title");
-		std::string canonical = aniparse::json::str(titles, "romaji");
-		if (canonical.empty()) {
-			canonical = aniparse::json::str(titles, "native");
-		}
-		if (!canonical.empty()) {
-			info.common.canonical_title = std::move(canonical);
-		}
-		for (const auto key : { "romaji", "english", "native" }) {
-			info.common.add_alternative_title(aniparse::json::str(titles, key), key);
-		}
-		if (const auto* synonyms = aniparse::json::array_field(media, "synonyms")) {
-			for (const auto& value : *synonyms) {
-				if (const auto* name = value.if_string()) {
-					info.common.add_alternative_title(std::string(*name));
-				}
-			}
-		}
+	void set_titles(Info& info, const dto::MediaPreview& media) {
+        const auto& titles = media.title;
+        std::string canonical = titles.romaji.value_or("");
+        if (canonical.empty()) {
+            canonical = titles.native.value_or("");
+        }
+        if (!canonical.empty()) {
+            info.common.canonical_title = std::move(canonical);
+        }
+        info.common.add_alternative_title(titles.romaji.value_or(""), "romaji");
+        info.common.add_alternative_title(titles.english.value_or(""), "english");
+        info.common.add_alternative_title(titles.native.value_or(""), "native");
+        if (media.synonyms) {
+            for (const auto& name : *media.synonyms) {
+                if (name) {
+                    info.common.add_alternative_title(*name);
+                }
+            }
+        }
 	}
 
 	template<class Info>
-	void set_cover(Info& info, const boost::json::object& media, std::string_view preferred_size) {
-		const auto* cover = aniparse::json::object_field(media, "coverImage");
-		if (!cover) {
-			return;
-		}
-		Image image;
-		for (const std::string_view key : { preferred_size, std::string_view("extraLarge"),
-		                                  std::string_view("large"), std::string_view("medium") }) {
-			std::string url = aniparse::json::str(*cover, key);
-			if (url.empty() || std::ranges::any_of(image.variants, [&](const ImageVariant& value) {
-				return value.url == url;
-			})) {
-				continue;
-			}
-			// AniList supplies size labels, not exact pixel dimensions.
-			image.variants.push_back({ .url = std::move(url) });
-		}
+	void set_cover(Info& info, const dto::MediaPreview& media, std::string_view preferred_size) {
+        if (!media.coverImage) {
+            return;
+        }
+        const auto& cover = *media.coverImage;
+        Image image;
+        const auto* preferred = preferred_size == "large" ? &cover.large : &cover.extraLarge;
+        for (const auto* size : {preferred, &cover.extraLarge, &cover.large, &cover.medium}) {
+            if (!*size || (*size)->empty() || std::ranges::any_of(image.variants,
+                    [&](const ImageVariant& value) { return value.url == **size; })) {
+                continue;
+            }
+            // AniList supplies size labels, not exact pixel dimensions.
+            image.variants.push_back({.url = **size});
+        }
 		if (!image.variants.empty()) {
 			info.common.previews.push_back(std::move(image));
 		}
@@ -128,23 +123,6 @@ std::string graphql_body(std::string_view query, boost::json::object variables) 
 	return boost::json::serialize(body);
 }
 
-const boost::json::object* graphql_data(const boost::json::value& envelope) {
-	return aniparse::json::object_field(envelope.if_object(), "data");
-}
-
-std::string graphql_error(const boost::json::value& envelope) {
-	const boost::json::object* root = envelope.if_object();
-	if (!root) {
-		return {};
-	}
-	const boost::json::array* errors = aniparse::json::array_field(root, "errors");
-	if (!errors || errors->empty()) {
-		return {};
-	}
-	const boost::json::object* first = errors->front().if_object();
-	return first ? aniparse::json::str(*first, "message") : std::string{};
-}
-
 std::optional<int> extract_media_id(std::string_view path) {
     if (!path.starts_with("/manga/") && !path.starts_with("/anime/")) return std::nullopt;
     auto token = segment_after(path, path.starts_with("/anime/") ? "/anime/" : "/manga/");
@@ -155,25 +133,20 @@ std::optional<int> extract_media_id(std::string_view path) {
     return id;
 }
 
-std::string display_title(const boost::json::object& media) {
-	const boost::json::object* title = aniparse::json::object_field(media, "title");
-	if (!title) {
-		return {};
-	}
-	if (std::string english = aniparse::json::str(*title, "english"); !english.empty()) {
-		return english;
-	}
-	if (std::string romaji = aniparse::json::str(*title, "romaji"); !romaji.empty()) {
-		return romaji;
-	}
-	return aniparse::json::str(*title, "native");
+std::string display_title(const dto::MediaPreview& media) {
+    for (const auto* title : {&media.title.english, &media.title.romaji, &media.title.native}) {
+        if (*title && !(*title)->empty()) {
+            return **title;
+        }
+    }
+    return {};
 }
 
 namespace {
 template<class Info>
-Info make_preview(const boost::json::object& media) {
+Info make_preview(const dto::MediaPreview& media) {
 	Info info;
-	if (const auto id = aniparse::json::integer(media, "id"); id > 0) {
+	if (const auto id = media.id; id > 0) {
 		info.id = std::to_string(id);
 	}
 	info.common.title = display_title(media);
@@ -184,19 +157,17 @@ Info make_preview(const boost::json::object& media) {
 }
 
 template<class Info>
-Info make_info(const boost::json::object& media) {
-	namespace json = aniparse::json;
-
+Info make_info(const dto::Media& media) {
 	Info info;
-	if (const auto id = json::integer(media, "id"); id > 0) {
+	if (const auto id = media.id; id > 0) {
 		info.id = std::to_string(id);
 	}
 	info.common.title = display_title(media);
 	set_titles(info, media);
 	set_external_ids(info, media);
 
-	if (const std::string description = json::str(media, "description"); !description.empty()) {
-		info.common.description = text::from_html(description);
+	if (media.description && !media.description->empty()) {
+		info.common.description = text::from_html(*media.description);
 	}
 
 	set_cover(info, media, "extraLarge");
@@ -211,88 +182,71 @@ Info make_info(const boost::json::object& media) {
 	// An AniList "tag" is a different axis (tag_in), which this parser does not
 	// advertise as a filter. Its ref stays empty, which is exactly what an empty ref
 	// means: this tag is not searchable here.
-	if (const boost::json::array* genres = json::array_field(media, "genres")) {
-		for (const boost::json::value& genre : *genres) {
-			if (const boost::json::string* name = genre.if_string(); name && !name->empty()) {
-				std::string label(name->c_str(), name->size());
-				info.common.tags.push_back(Tag{ .name = label, .ref = std::move(label) });
-			}
-		}
-	}
-	if (const boost::json::array* tags = json::array_field(media, "tags")) {
-		for (const boost::json::value& entry : *tags) {
-			const boost::json::object* tag = entry.if_object();
-			if (!tag) {
-				continue;
-			}
-			if (std::string name = json::str(*tag, "name"); !name.empty()) {
-				info.common.tags.push_back(Tag{ .name = std::move(name) });
-			}
-		}
-	}
+    if (media.genres) {
+        for (const auto& genre : *media.genres) {
+            if (genre && !genre->empty()) {
+                info.common.tags.push_back(Tag{.name = *genre, .ref = *genre});
+            }
+        }
+    }
+    if (media.tags) {
+        for (const auto& tag : *media.tags) {
+            if (tag && !tag->name.empty()) {
+                info.common.tags.push_back(Tag{.name = tag->name});
+            }
+        }
+    }
 
-	if constexpr (std::is_same_v<Info, MangaInfo>) {
-		// staff edges: role "Story" -> author, "Art" -> artist (a "Story & Art"
-		// credit hits both). First credit of each kind wins.
-		if (const boost::json::object* staff = json::object_field(media, "staff")) {
-			if (const boost::json::array* edges = json::array_field(*staff, "edges")) {
-				for (const boost::json::value& entry : *edges) {
-					const boost::json::object* edge = entry.if_object();
-					if (!edge) {
-						continue;
-					}
-					std::string name;
-					if (const boost::json::object* node = json::object_field(*edge, "node")) {
-						name = json::str(json::object_field(*node, "name"), "full");
-					}
-					if (name.empty()) {
-						continue;
-					}
-					const std::string role = json::str(*edge, "role");
-					if (role.find("Story") != std::string::npos && info.author.name.empty()) {
-						info.author = RelatedUser{ .name = name };
-					}
-					if (role.find("Art") != std::string::npos && info.artist.name.empty()) {
-						info.artist = RelatedUser{ .name = name };
-					}
-				}
-			}
-		}
-
-	}
+    if constexpr (std::is_same_v<Info, MangaInfo>) {
+        if (media.staff) {
+            for (const auto& edge : media.staff->edges) {
+                if (!edge || edge->node.name.full.empty()) {
+                    continue;
+                }
+                const auto& name = edge->node.name.full;
+                // First credit wins; a Story & Art credit fills both roles.
+                if (edge->role.find("Story") != std::string::npos && info.author.name.empty()) {
+                    info.author = RelatedUser{.name = name};
+                }
+                if (edge->role.find("Art") != std::string::npos && info.artist.name.empty()) {
+                    info.artist = RelatedUser{.name = name};
+                }
+            }
+        }
+    }
 
 	// averageScore is a 0-100 mean.
-	if (long score = static_cast<long>(json::integer(media, "averageScore")); score > 0) {
-		info.common.rating = Rating::from_score(static_cast<double>(score), 100);
+	if (const auto score = media.averageScore.value_or(0); score > 0) {
+        constexpr int score_max = 100; // AniList averageScore scale.
+		info.common.rating = Rating::from_score(score, score_max);
 	}
 
-	info.common.status = map_status(json::str(media, "status"));
-	info.common.release_time = release_date(media);
+	info.common.status = map_status(media.status.value_or(""));
+	info.common.release_time = release_date(media.startDate);
 
 	if constexpr (std::is_same_v<Info, MangaInfo>) {
-		if (long chapters = static_cast<long>(json::integer(media, "chapters")); chapters > 0) {
+		if (const auto chapters = media.chapters.value_or(0); chapters > 0) {
 			info.total_chapters = chapters;
 		}
 	}
 
-	info.common.is_hentai = json::boolean(media, "isAdult");
+	info.common.is_hentai = media.isAdult.value_or(false);
 	return info;
 }
 
 } // namespace
 
-MangaInfo media_to_preview(const boost::json::object& media) { return make_preview<MangaInfo>(media); }
-MangaInfo media_to_info(const boost::json::object& media) { return make_info<MangaInfo>(media); }
-AnimeInfo anime_to_preview(const boost::json::object& media) { return make_preview<AnimeInfo>(media); }
-AnimeInfo anime_to_info(const boost::json::object& media) {
+MangaInfo media_to_preview(const dto::MediaPreview& media) { return make_preview<MangaInfo>(media); }
+MangaInfo media_to_info(const dto::Media& media) { return make_info<MangaInfo>(media); }
+AnimeInfo anime_to_preview(const dto::MediaPreview& media) { return make_preview<AnimeInfo>(media); }
+AnimeInfo anime_to_info(const dto::Media& media) {
     auto info = make_info<AnimeInfo>(media);
-    namespace json = aniparse::json;
-    if (auto count = json::integer(media, "episodes"); count > 0) info.total_episodes = count;
-    if (auto minutes = json::integer(media, "duration"); minutes > 0)
+    if (auto count = media.episodes.value_or(0); count > 0) info.total_episodes = count;
+    if (auto minutes = media.duration.value_or(0); minutes > 0)
         info.episode_duration = std::chrono::minutes(minutes);
-    const auto year = json::integer(media, "seasonYear");
+    const auto year = media.seasonYear.value_or(0);
     if (year > 0 && year <= int(std::chrono::year::max())) info.year = std::chrono::year(static_cast<int>(year));
-    const auto season = json::str(media, "season");
+    const auto season = media.season.value_or("");
     if (season == "WINTER") info.season = AnimeSeason::Winter;
     else if (season == "SPRING") info.season = AnimeSeason::Spring;
     else if (season == "SUMMER") info.season = AnimeSeason::Summer;

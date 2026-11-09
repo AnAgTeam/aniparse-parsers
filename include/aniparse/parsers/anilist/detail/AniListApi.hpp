@@ -6,6 +6,7 @@
 #pragma once
 #include "aniparse/manga/MangaGetter.hpp"
 #include "aniparse/anime/AnimeInfo.hpp"
+#include "aniparse/parsers/anilist/detail/AniListModels.hpp"
 
 #include <boost/json.hpp>
 
@@ -25,32 +26,59 @@ std::span<const std::string_view> api_hosts();
 /// Serialize a GraphQL POST body: {"query": <query>, "variables": <variables>}.
 std::string graphql_body(std::string_view query, boost::json::object variables);
 
-/// The GraphQL envelope is {"data": {...}, "errors": [...]}. Pull "data" out as
-/// an object, nullptr if absent or not an object.
-const boost::json::object* graphql_data(const boost::json::value& envelope);
-
-/// First GraphQL error message, empty if the response carries no non-empty
-/// "errors" array. Surfaces a 200-with-errors GraphQL failure (bad id/query).
-std::string graphql_error(const boost::json::value& envelope);
+/**
+ * @brief Decode a GraphQL response into the requested source model.
+ * @tparam T The model under the response's data field.
+ * @tparam Context A Boost.JSON conversion context, optionally json::Strict.
+ * @param envelope The parsed response, borrowed only for this call.
+ * @param context Conversion settings forwarded to all nested fields.
+ * @return Owned data or UnexpectedResponse with server/conversion diagnostics.
+ * @note Checks GraphQL errors before decoding possibly incomplete data. Error
+ *       bodies contain reserialized JSON, not the original HTTP bytes.
+ */
+template<class T, class Context = std::nullptr_t>
+Result<T> decode_response(const boost::json::value& envelope, const Context& context = {}) {
+    auto errors = boost::json::try_value_to<dto::Errors>(envelope);
+    if (!errors) {
+        return make_request_error(RequestErrorCode::UnexpectedResponse,
+            "Invalid AniList error envelope: " + errors.error().message(),
+            std::nullopt, boost::json::serialize(envelope));
+    }
+    if (errors->errors && !errors->errors->empty()) {
+        auto message = errors->errors->front().message;
+        if (message.empty()) {
+            message = "AniList returned a GraphQL error";
+        }
+        return make_request_error(RequestErrorCode::UnexpectedResponse,
+            std::move(message), std::nullopt, boost::json::serialize(envelope));
+    }
+    auto response = boost::json::try_value_to<dto::Response<T>>(envelope, context);
+    if (!response) {
+        return make_request_error(RequestErrorCode::UnexpectedResponse,
+            "Invalid AniList response data: " + response.error().message(),
+            std::nullopt, boost::json::serialize(envelope));
+    }
+    return std::move(response->data);
+}
 
 /// The numeric media id in an AniList anime or manga URL path, if any.
 std::optional<int> extract_media_id(std::string_view path);
 
 /// Display title of a Media object: english, else romaji, else native.
-std::string display_title(const boost::json::object& media);
+std::string display_title(const dto::MediaPreview& media);
 
 /// Map a short AniList Media object (id/title/coverImage) to a preview MangaInfo,
 /// returned by preview_info without a detail fetch.
-MangaInfo media_to_preview(const boost::json::object& media);
+MangaInfo media_to_preview(const dto::MediaPreview& media);
 
 /// Map a full AniList Media object to MangaInfo (description/genres/tags/staff/
 /// rating/status/chapters/cover).
-MangaInfo media_to_info(const boost::json::object& media);
+MangaInfo media_to_info(const dto::Media& media);
 
 /// Map an anime listing card, retaining its source identity and common metadata.
-AnimeInfo anime_to_preview(const boost::json::object& media);
+AnimeInfo anime_to_preview(const dto::MediaPreview& media);
 
 /// Map full anime metadata, including episode count, duration and broadcast season.
-AnimeInfo anime_to_info(const boost::json::object& media);
+AnimeInfo anime_to_info(const dto::Media& media);
 
 } // namespace aniparse::parsers::anilist

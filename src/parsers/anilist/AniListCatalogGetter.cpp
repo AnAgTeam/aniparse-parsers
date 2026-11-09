@@ -8,7 +8,6 @@
 #include "aniparse/parsers/anilist/AniListMangaGetter.hpp"
 #include "aniparse/parsers/anilist/AniListAnimeGetter.hpp"
 #include "aniparse/parsers/anilist/detail/AniListApi.hpp"
-#include "aniparse/json/Json.hpp"
 #include "aniparse/utility/Coroutines.hpp"
 
 #include <boost/json.hpp>
@@ -130,41 +129,42 @@ namespace {
 	/// Parse a {"Page":{"media":[...],"pageInfo":{...}}} payload into a page of
 	/// media getters, each carrying its short-card preview so preview_info needs
 	/// no extra fetch.
-	PageResults<CatalogEntry> build_media_page(
-	    const boost::json::object* data, const GetFilters& filters) {
-		PageResults<CatalogEntry> results;
-		const boost::json::object* page  = aniparse::json::object_field(data, "Page");
-		const boost::json::array*  media = aniparse::json::array_field(page, "media");
-		if (!media) {
-			return results;
-		}
-		// GetFilters::from is an item offset; the fetched page starts on a page
-		// boundary, so skip into it and number items from the absolute offset.
-		const OffsetPaging paging{ .from = filters.from, .stride = per_page };
-		for (pageoff index = paging.skip(); index < static_cast<pageoff>(media->size()); ++index) {
-			if (results.results.size() >= filters.limit) {
-				break;
-			}
-			const boost::json::object* item = (*media)[static_cast<std::size_t>(index)].if_object();
-			if (!item) {
-				continue;
-			}
-            const auto source_id = json::integer(*item, "id");
-			if (source_id <= 0 || source_id > std::numeric_limits<int>::max()) {
-				continue;
-			}
-            const auto id = static_cast<int>(source_id);
-            const auto type = json::str(*item, "type");
-            if (type == "ANIME")
-                results.append(filters.from, std::make_unique<AniListAnimeGetter>(id, anilist::anime_to_preview(*item)));
-            else if (type == "MANGA")
-                results.append(filters.from, std::make_unique<AniListMangaGetter>(id, anilist::media_to_preview(*item)));
-		}
-		if (const boost::json::object* info = aniparse::json::object_field(page, "pageInfo")) {
-			results.total_count = static_cast<std::size_t>(aniparse::json::integer(*info, "total"));
-		}
-		return results;
-	}
+    Result<PageResults<CatalogEntry>> build_media_page(
+        const boost::json::value& document, const GetFilters& filters) {
+        auto data = anilist::decode_response<anilist::dto::PageData>(document);
+        if (!data) {
+            return unexpected(std::move(data.error()));
+        }
+        const auto& page = data->Page;
+        // Validate the whole page, including entries outside the requested slice.
+        // Dropping invalid identities would shift offsets and conceal lost items.
+        for (const auto& item : page.media) {
+            if (item.id <= 0 || item.id > std::numeric_limits<int>::max()
+                    || (item.type != "ANIME" && item.type != "MANGA")) {
+                return make_request_error(RequestErrorCode::UnexpectedResponse,
+                    "Invalid AniList media identity", std::nullopt, boost::json::serialize(document));
+            }
+        }
+        PageResults<CatalogEntry> results;
+        results.next_offset = filters.from;
+        const OffsetPaging paging{.from = filters.from, .stride = per_page};
+        for (pageoff index = paging.skip(); index < static_cast<pageoff>(page.media.size()); ++index) {
+            if (results.results.size() >= filters.limit) {
+                break;
+            }
+            const auto& item = page.media[static_cast<std::size_t>(index)];
+            const auto id = static_cast<int>(item.id);
+            if (item.type == "ANIME") {
+                results.append(filters.from, std::make_unique<AniListAnimeGetter>(id, anilist::anime_to_preview(item)));
+            } else {
+                results.append(filters.from, std::make_unique<AniListMangaGetter>(id, anilist::media_to_preview(item)));
+            }
+        }
+        if (page.pageInfo && page.pageInfo->total) {
+            results.total_count = *page.pageInfo->total;
+        }
+        return results;
+    }
 } // namespace
 
 RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_for(RequestContext context) const {
@@ -203,23 +203,20 @@ RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_f
 		// Any other failure: serve sorts alone; the caller can still search by text/sort.
 	}
 	else {
-		const boost::json::object* data = anilist::graphql_data(*json_result);
-		if (const boost::json::array* genres = aniparse::json::array_field(data, "GenreCollection")) {
-			SelectionCapabilities selection;
-			for (const boost::json::value& genre : *genres) {
-				const boost::json::string* name = genre.if_string();
-				if (!name || name->empty()) {
-					continue;
-				}
-				std::string label(name->c_str(), name->size());
-				// Token equals the genre string: AniList filters genre_in by name,
-				// so the option round-trips straight back into search().
-				selection.options.emplace(label, SelectionOption{ .name = label, .supports_exclusion = false });
-			}
-			if (!selection.options.empty()) {
-				filters.emplace(std::string(filter_key_genres), SearchFilterInfo{.capabilities = std::move(selection)});
-			}
-		}
+        auto data = anilist::decode_response<anilist::dto::GenreData>(*json_result);
+        if (data) {
+            SelectionCapabilities selection;
+            for (const auto& name : data->GenreCollection) {
+                if (name.empty()) {
+                    continue;
+                }
+                // The option token is the same name genre_in accepts.
+                selection.options.emplace(name, SelectionOption{.name = name, .supports_exclusion = false});
+            }
+            if (!selection.options.empty()) {
+                filters.emplace(std::string(filter_key_genres), SearchFilterInfo{.capabilities = std::move(selection)});
+            }
+        }
 	}
 
 	co_return SearchCapabilities{
@@ -299,10 +296,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 	if (!json_result) {
 		co_return unexpected(std::move(json_result.error()));
 	}
-	if (std::string error = anilist::graphql_error(*json_result); !error.empty()) {
-		co_return make_request_error(RequestErrorCode::Unknown, error);
-	}
-	co_return build_media_page(anilist::graphql_data(*json_result), filters);
+    co_return build_media_page(*json_result, filters);
 }
 
 RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
@@ -326,10 +320,7 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
 	if (!json_result) {
 		co_return unexpected(std::move(json_result.error()));
 	}
-	if (std::string error = anilist::graphql_error(*json_result); !error.empty()) {
-		co_return make_request_error(RequestErrorCode::Unknown, error);
-	}
-	co_return build_media_page(anilist::graphql_data(*json_result), filters);
+    co_return build_media_page(*json_result, filters);
 }
 
 RequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(
