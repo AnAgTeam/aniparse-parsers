@@ -4,7 +4,7 @@
 
 using namespace aniparse;
 
-CORO_TEST_CASE("AniList getters retain valid metadata when a tolerant field is malformed", "[anilist][json-models]") {
+CORO_TEST_CASE("AniList getters inherit the JSON validation policy of the parser build", "[anilist][json-models][json-policy]") {
     auto document = boost::json::parse(parsertest::read_fixture("anilist/fixtures/media.json"));
     document.at("data").at("Media").at("averageScore") = "invalid";
     document.at("data").at("Media").at("staff").at("edges").at(0).at("node").at("name").at("full") = 42;
@@ -14,13 +14,20 @@ CORO_TEST_CASE("AniList getters retain valid metadata when a tolerant field is m
     auto root = parser.make_catalog_getter("main");
     auto entry = co_await root->from_serialized({.url = "38"}, MediaKind::Manga);
     REQUIRE(entry);
+    // load_info is compiled in the parser library; the test passes no JSON flags.
     auto info = co_await entry->manga->load_info(context);
+#if defined(ANIPARSE_JSON_CHECKS) && ANIPARSE_JSON_CHECKS
+    REQUIRE_FALSE(info);
+    CHECK(info.error().code == RequestErrorCode::UnexpectedResponse);
+    CHECK(info.error().message.find("$.data.Media.staff.edges[0].node.name.full") != std::string::npos);
+#else
     REQUIRE(info);
     CHECK(info->id == "38");
     CHECK(info->common.title == "Display");
     CHECK_FALSE(info->common.rating);
     CHECK(info->author.name.empty());
     CHECK(info->artist.name == "Artist");
+#endif
 }
 
 CORO_TEST_CASE("AniList malformed pages fail rather than appearing empty or shifting offsets", "[anilist][json-models]") {

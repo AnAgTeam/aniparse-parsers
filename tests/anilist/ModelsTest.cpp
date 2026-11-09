@@ -50,7 +50,7 @@ TEST_CASE("AniList wire models pass strict conversion and map both media kinds",
 TEST_CASE("AniList tolerates a broken staff credit but strict fixtures expose it", "[anilist][json-models]") {
     auto document = media_fixture();
     document.at("data").at("Media").at("staff").at("edges").at(0).at("node").at("name").at("full") = 42;
-    auto normal = api::decode_response<api::dto::MediaData<api::dto::Media>>(document);
+    auto normal = api::decode_response<api::dto::MediaData<api::dto::Media>>(document, nullptr);
     REQUIRE(normal.has_value());
     REQUIRE(normal->Media);
     REQUIRE(normal->Media->staff);
@@ -61,10 +61,11 @@ TEST_CASE("AniList tolerates a broken staff credit but strict fixtures expose it
     CHECK(info.artist.name == "Artist");
     CHECK(info.common.title == "Display");
 
-    auto strict = api::decode_response<api::dto::MediaData<api::dto::Media>>(document, json::Strict{});
+    auto strict = api::decode_response<api::dto::MediaData<api::dto::Media>>(
+        document, std::tuple{json::Strict{}, json::Diagnostics{}});
     REQUIRE_FALSE(strict.has_value());
     CHECK(strict.error().code == RequestErrorCode::UnexpectedResponse);
-    CHECK_FALSE(strict.error().message.empty());
+    CHECK(strict.error().message.find("$.data.Media.staff.edges[0].node.name.full") != std::string::npos);
     CHECK(boost::json::parse(strict.error().body) == document);
 }
 

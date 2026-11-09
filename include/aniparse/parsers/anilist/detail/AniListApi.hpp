@@ -7,6 +7,7 @@
 #include "aniparse/manga/MangaGetter.hpp"
 #include "aniparse/anime/AnimeInfo.hpp"
 #include "aniparse/parsers/anilist/detail/AniListModels.hpp"
+#include <aniparse/json/Decode.hpp>
 
 #include <boost/json.hpp>
 
@@ -36,9 +37,9 @@ std::string graphql_body(std::string_view query, boost::json::object variables);
  * @note Checks GraphQL errors before decoding possibly incomplete data. Error
  *       bodies contain reserialized JSON, not the original HTTP bytes.
  */
-template<class T, class Context = std::nullptr_t>
+template<class T, class Context = json::DefaultContext>
 Result<T> decode_response(const boost::json::value& envelope, const Context& context = {}) {
-    auto errors = boost::json::try_value_to<dto::Errors>(envelope);
+    auto errors = json::decode<dto::Errors>(envelope, context);
     if (!errors) {
         return make_request_error(RequestErrorCode::UnexpectedResponse,
             "Invalid AniList error envelope: " + errors.error().message(),
@@ -52,7 +53,7 @@ Result<T> decode_response(const boost::json::value& envelope, const Context& con
         return make_request_error(RequestErrorCode::UnexpectedResponse,
             std::move(message), std::nullopt, boost::json::serialize(envelope));
     }
-    auto response = boost::json::try_value_to<dto::Response<T>>(envelope, context);
+    auto response = json::decode<dto::Response<T>>(envelope, context);
     if (!response) {
         return make_request_error(RequestErrorCode::UnexpectedResponse,
             "Invalid AniList response data: " + response.error().message(),
