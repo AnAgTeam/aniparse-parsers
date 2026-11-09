@@ -36,7 +36,7 @@ std::string_view get_api_base(const RequestContext& context);
 /// JSON:API media type — used as both Accept and Content-Type.
 inline constexpr std::string_view media_type = "application/vnd.api+json";
 
-/// Headers every call needs: the JSON:API Accept/Content-Type and a User-Agent.
+/// JSON:API Accept/Content-Type headers. User-Agent is supplied by the consumer.
 Headers api_headers();
 
 /// A JSON:API single-resource envelope is {"data": {...}}. Pull "data" out as an

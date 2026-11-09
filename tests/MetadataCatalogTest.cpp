@@ -383,3 +383,31 @@ CORO_TEST_CASE("Kitsu legacy slug relations resolve the stable media ID before p
     CHECK(mock->requests == 2);
     CHECK(mock->urls.back().ends_with("/anime/38/media-relationships"));
 }
+
+CORO_TEST_CASE("Metadata requests leave User-Agent selection to the consumer", "[metadata][user-agent]") {
+    parsers::AniListParser anilist;
+    parsers::KitsuParser kitsu;
+    for (Parser* parser : std::vector<Parser*>{&anilist, &kitsu}) {
+        auto profile = parser->make_profile("main");
+        auto root = parser->make_catalog_getter("main");
+        auto entry = co_await root->from_serialized({.url = "38"}, MediaKind::Anime);
+        REQUIRE(entry);
+        for (const std::string user_agent : {"", "ConsumerApp/1.0", "Mozilla/5.0 (consumer-selected browser)"}) {
+            CAPTURE(parser->identifier(), user_agent);
+            auto mock = parsertest::make_mock("{}");
+            HttpClientConfig config;
+            if (!user_agent.empty()) config.request_defaults.headers.set("user-agent", user_agent);
+            mock->set_config(config);
+            auto context = profile->make_context(mock);
+            // The deliberately incomplete response is irrelevant: inspect the actual request.
+            (void)co_await entry->anime->load_info(context);
+            REQUIRE_FALSE(std::holds_alternative<std::monostate>(mock->request));
+            std::visit([&](const auto& sent) {
+                if constexpr (requires { sent.request.headers; }) {
+                    CHECK(sent.request.headers.get("User-Agent") == user_agent);
+                    CHECK(sent.request.headers.contains("User-Agent") == !user_agent.empty());
+                }
+            }, mock->request);
+        }
+    }
+}

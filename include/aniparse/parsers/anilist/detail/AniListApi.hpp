@@ -32,8 +32,8 @@ std::span<const std::string_view> api_hosts();
 /// index (clamped). Valid while @p context lives. @see api_hosts
 std::string_view get_api_base(const RequestContext& context);
 
-/// The headers every GraphQL call needs: JSON content-type + accept, and a
-/// browser-ish User-Agent (AniList rejects an absent UA).
+/// GraphQL content-type and accept headers. The consumer supplies User-Agent
+/// through application request defaults; the API may reject an absent value.
 Headers api_headers();
 
 /// Serialize a GraphQL POST body: {"query": <query>, "variables": <variables>}.

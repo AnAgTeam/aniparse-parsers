@@ -13,3 +13,13 @@
   unsupported versions; never guess identity. The restored getter serializes the
   current format, which the consumer must explicitly save. Version the identity
   format independently of parser releases and metadata revisions.
+
+- Parsers must not set browser-impersonating `User-Agent` values in profile defaults,
+  API requests, getters, or resource/playback headers. The consumer owns its
+  application or browser identity and supplies it through
+  `HttpClientConfig::request_defaults.headers` (or its own profile settings).
+  A source-specific client/protocol UA or a descriptive API-required UA is allowed;
+  document the source requirement beside it. An absent-UA rejection alone does
+  not justify choosing a browser UA in the parser. For browser-bound login sessions,
+  the consumer must keep its login and request UA consistent. Do not add runtime
+  filtering of consumer-provided browser UAs.
