@@ -50,6 +50,9 @@ add_library(aniparse-parsers STATIC
 	"src/parsers/gelbooru/GelbooruEngine.cpp" "include/aniparse/parsers/gelbooru/GelbooruEngine.hpp"
 	"src/parsers/gelbooru/GelbooruParser.cpp" "include/aniparse/parsers/gelbooru/GelbooruParser.hpp"
 	"src/parsers/gelbooru/GelbooruImagesGetter.cpp" "include/aniparse/parsers/gelbooru/GelbooruImagesGetter.hpp"
+	"include/aniparse/parsers/danbooru/detail/DanbooruModels.hpp"
+	"include/aniparse/parsers/gelbooru/detail/GelbooruModels.hpp"
+	"include/aniparse/parsers/kitsu/detail/KitsuModels.hpp"
 )
 
 aniparse_embed_images(

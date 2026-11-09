@@ -3,7 +3,6 @@
  */
 #include "aniparse/parsers/kitsu/KitsuAnimeGetter.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuMedia.hpp"
-#include "aniparse/json/Json.hpp"
 
 namespace aniparse::parsers {
 
@@ -16,13 +15,7 @@ std::optional<AnimeInfo> KitsuAnimeGetter::preview_info() const noexcept { retur
 RequestTask<AnimeInfo> KitsuAnimeGetter::load_info(RequestContext context) const {
     auto response = co_await kitsu::load_media(std::move(context), ref_, MediaKind::Anime);
     if (!response) co_return unexpected(std::move(response.error()));
-    const auto* resource = kitsu::data_object(*response);
-    if (!resource) {
-        const auto* items = kitsu::data_array(*response);
-        if (items && !items->empty()) resource = items->front().if_object();
-    }
-    if (!resource) co_return make_request_error(RequestErrorCode::NotFound, "Kitsu anime not found");
-    co_return kitsu::anime_to_info(*resource, json::array_field(response->if_object(), "included"));
+	co_return kitsu::anime_to_info(*response->data.item, response->included_resources());
 }
 
 RequestTask<PageResults<RelatedWork>> KitsuAnimeGetter::load_related(

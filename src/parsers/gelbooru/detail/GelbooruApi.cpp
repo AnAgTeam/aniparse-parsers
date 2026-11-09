@@ -4,7 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "aniparse/parsers/gelbooru/detail/GelbooruApi.hpp"
-#include "aniparse/json/Json.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 
 #include <boost/json.hpp>
@@ -31,12 +30,9 @@ namespace {
 	/// Gelbooru posts carry a single space-separated tag string (no per-category
 	/// split). Each token becomes a Tag whose ref is the raw token that round-trips
 	/// into a `tags=` search (the token-as-key invariant).
-	void append_tags(std::vector<Tag>& tags, const boost::json::object& post) {
-		// Own the string: json::str returns by value, so a string_view over it would
-		// dangle (Json.hpp's temporary caveat).
-		std::string names = json::str(post, "tags");
-		std::size_t start = 0;
-		while (start < names.size()) {
+    void append_tags(std::vector<Tag>& tags, std::string_view names) {
+	    std::size_t start = 0;
+	    while (start < names.size()) {
 			std::size_t end = names.find(' ', start);
 			if (end == std::string::npos) {
 				end = names.size();
@@ -47,12 +43,12 @@ namespace {
 			}
 			start = end + 1;
 		}
-	}
+    }
 
-	/// The media fetch headers for a post: a Referer when the site descriptor supplies
-	/// one (Gelbooru's img host 302s a bare GET to a hotlink page; the Referer returns
-	/// the real bytes), empty otherwise. The host is site data — not baked in here.
-	Headers referer_headers(std::optional<std::string_view> media_referer) {
+    /// The media fetch headers for a post: a Referer when the site descriptor supplies
+    /// one (Gelbooru's img host 302s a bare GET to a hotlink page; the Referer returns
+    /// the real bytes), empty otherwise. The host is site data — not baked in here.
+    Headers referer_headers(std::optional<std::string_view> media_referer) {
 		Headers headers;
 		if (media_referer) {
 			headers.set("Referer", std::string(*media_referer));
@@ -85,42 +81,31 @@ ImageItemKind derive_kind(std::string_view file_ext) {
 	return ImageItemKind::Still;
 }
 
-const boost::json::array* posts_of(const boost::json::value& envelope) {
-	// A bare array (some deployments) is already the post list.
-	if (const boost::json::array* top = envelope.if_array()) {
-		return top;
-	}
-	// The documented shape wraps the list under "post"; on zero results the key is
-	// missing or an empty string, so a non-array value reads as "no posts".
-	const boost::json::object* root = envelope.if_object();
-	return root ? json::array_field(root, "post") : nullptr;
-}
-
-ImageContainerInfo post_to_container_info(const boost::json::object& post,
+ImageContainerInfo post_to_container_info(const dto::Post& post,
                                           std::optional<std::string_view> media_referer) {
 	ImageContainerInfo info;
-	info.id = static_cast<ImageContainerID>(json::integer(post, "id"));
+	info.id           = static_cast<ImageContainerID>(post.id);
 	// A booru post has no title; the flat tag string carries no category to build a
 	// readable one from, so synthesize a stable "#<id>".
 	info.common.title = "#" + std::to_string(info.id);
 
-	append_tags(info.common.tags, post);
+	append_tags(info.common.tags, post.tags.value_or(""));
 
-	if (std::string owner = json::str(post, "owner"); !owner.empty()) {
+	if (std::string owner = post.owner.value_or(""); !owner.empty()) {
 		info.common.uploader = RelatedUser{ .name = owner, .ref = owner };
 	}
 
-	if (std::string preview = json::str(post, "preview_url"); !preview.empty()) {
+	if (std::string preview = post.preview_url.value_or(""); !preview.empty()) {
 		info.common.previews.push_back(Image{ .variants = { ImageVariant{ .url = std::move(preview) } }, .headers = referer_headers(media_referer) });
 	}
 
 	// "change" is a unix timestamp used only as an opaque equality marker.
-	if (std::int64_t change = json::integer(post, "change"); change != 0) {
+	if (std::int64_t change = post.change.value_or(0); change != 0) {
 		info.common.revision = std::to_string(change);
 	}
 
 	// Gelbooru rating is g/s/q/e; questionable/explicit are the source's adult tiers.
-	std::string rating = json::str(post, "rating");
+	std::string rating    = post.rating.value_or("");
 	info.common.is_hentai = rating == "explicit" || rating == "questionable" || rating == "e" || rating == "q";
 	if (info.common.is_hentai) {
 		info.common.age_restriction = 18;
@@ -130,9 +115,9 @@ ImageContainerInfo post_to_container_info(const boost::json::object& post,
 	return info;
 }
 
-std::optional<ImageItem> post_to_item(const boost::json::object& post,
+std::optional<ImageItem> post_to_item(const dto::Post& post,
                                       std::optional<std::string_view> media_referer) {
-	std::string file_url = json::str(post, "file_url");
+	std::string file_url = post.file_url.value_or("");
 	if (file_url.empty()) {
 		return std::nullopt;
 	}
@@ -143,17 +128,17 @@ std::optional<ImageItem> post_to_item(const boost::json::object& post,
 	// Media fetches carry the site's Referer (hotlink protection), when it has one.
 	item.image.headers = referer_headers(media_referer);
 
-	int width  = static_cast<int>(json::integer(post, "width"));
-	int height = static_cast<int>(json::integer(post, "height"));
+	int width  = static_cast<int>(post.width.value_or(0));
+	int height = static_cast<int>(post.height.value_or(0));
 	if (width > 0 && height > 0) {
 		item.image.variants.front().size = ImageResolution{ .width = width, .height = height };
 	}
 
 	// A non-still gets its same-hash preview/sample as a poster.
 	if (item.kind != ImageItemKind::Still) {
-		std::string poster = json::str(post, "sample_url");
+		std::string poster = post.sample_url.value_or("");
 		if (poster.empty()) {
-			poster = json::str(post, "preview_url");
+			poster = post.preview_url.value_or("");
 		}
 		if (!poster.empty()) {
 			item.poster = Image{ .variants = { ImageVariant{ .url = std::move(poster) } }, .headers = referer_headers(media_referer) };

@@ -45,13 +45,13 @@ CORO_TEST_CASE("pool items page through the posts, skipping banned", "[danbooru]
 	REQUIRE(page.has_value());
 
 	// Three posts in the page; the banned one has no servable file -> two media items,
-	// each carrying its absolute offset, with next_offset past them.
+	// each carrying its source offset; next_offset consumes the banned row too.
 	REQUIRE(page->results.size() == 2);
 	CHECK(page->results[0].offset == 0);
 	CHECK(page->results[0].item.kind == ImageItemKind::Still);
 	CHECK(page->results[1].offset == 1);
 	CHECK(page->results[1].item.kind == ImageItemKind::Video);
-	CHECK(page->next_offset == 2);
+	CHECK(page->next_offset == 3);
 }
 
 CORO_TEST_CASE("pool items build the ordpool request with paging", "[danbooru]") {

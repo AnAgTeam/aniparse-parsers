@@ -7,6 +7,8 @@
 
 #include "aniparse/parsers/danbooru/detail/DanbooruApi.hpp"
 
+#include <aniparse/json/Decode.hpp>
+#include <aniparse/parsers/danbooru/DanbooruEngine.hpp>
 #include <boost/json.hpp>
 
 // Deterministic mapping tests over synthetic, schema-faithful Danbooru fixtures
@@ -26,9 +28,18 @@ boost::json::value load_post(std::string_view name) {
 
 } // namespace
 
+namespace {
+danbooru::dto::Post read_post(const boost::json::value& value) {
+	// Mapping tests exercise production tolerance explicitly in either build.
+	auto model = aniparse::json::decode<danbooru::dto::Post>(value, nullptr);
+	REQUIRE(model);
+	return std::move(*model);
+}
+} // namespace
+
 TEST_CASE("still post maps every tag category in append order", "[danbooru]") {
 	boost::json::value doc = load_post("post_still.json");
-	aniparse::ImageContainerInfo info = danbooru::post_to_container_info(doc.as_object());
+	aniparse::ImageContainerInfo info = danbooru::post_to_container_info(read_post(doc));
 
 	// 1 artist + 1 copyright + 1 character + 40 general + 2 meta = 45. The old
 	// dangling bug truncated this to ~5, so the exact count is the regression guard.
@@ -50,7 +61,7 @@ TEST_CASE("still post maps every tag category in append order", "[danbooru]") {
 
 TEST_CASE("still post synthesizes title and maps container metadata", "[danbooru]") {
 	boost::json::value doc = load_post("post_still.json");
-	aniparse::ImageContainerInfo info = danbooru::post_to_container_info(doc.as_object());
+	aniparse::ImageContainerInfo info = danbooru::post_to_container_info(read_post(doc));
 
 	CHECK(info.id == 5000001);
 	CHECK(info.common.title == "cirno (touhou_project)");
@@ -66,7 +77,7 @@ TEST_CASE("still post synthesizes title and maps container metadata", "[danbooru
 
 TEST_CASE("still post maps its single media leaf", "[danbooru]") {
 	boost::json::value doc = load_post("post_still.json");
-	std::optional<aniparse::ImageItem> item = danbooru::post_to_item(doc.as_object());
+	std::optional<aniparse::ImageItem> item = danbooru::post_to_item(read_post(doc));
 
 	REQUIRE(item.has_value());
 	CHECK(item->kind == ImageItemKind::Still);
@@ -81,7 +92,7 @@ TEST_CASE("still post maps its single media leaf", "[danbooru]") {
 
 TEST_CASE("webm post is Video with a poster", "[danbooru]") {
 	boost::json::value doc = load_post("post_video.json");
-	std::optional<aniparse::ImageItem> item = danbooru::post_to_item(doc.as_object());
+	std::optional<aniparse::ImageItem> item = danbooru::post_to_item(read_post(doc));
 
 	REQUIRE(item.has_value());
 	CHECK(item->kind == ImageItemKind::Video);
@@ -91,7 +102,7 @@ TEST_CASE("webm post is Video with a poster", "[danbooru]") {
 
 TEST_CASE("ugoira swaps the zip for a playable sample variant", "[danbooru]") {
 	boost::json::value doc = load_post("post_ugoira.json");
-	std::optional<aniparse::ImageItem> item = danbooru::post_to_item(doc.as_object());
+	std::optional<aniparse::ImageItem> item = danbooru::post_to_item(read_post(doc));
 
 	REQUIRE(item.has_value());
 	// zip alone derives to Animated; the sample-variant swap upgrades it to Video.
@@ -103,10 +114,10 @@ TEST_CASE("banned post yields metadata but no media leaf", "[danbooru]") {
 	boost::json::value doc = load_post("post_banned.json");
 
 	// A null file_url means no servable file -> no media item.
-	CHECK_FALSE(danbooru::post_to_item(doc.as_object()).has_value());
+	CHECK_FALSE(danbooru::post_to_item(read_post(doc)).has_value());
 
 	// The surviving metadata still maps (container-of-one keeps its info).
-	aniparse::ImageContainerInfo info = danbooru::post_to_container_info(doc.as_object());
+	aniparse::ImageContainerInfo info = danbooru::post_to_container_info(read_post(doc));
 	CHECK(info.id == 5000004);
 	CHECK(info.common.title == "cirno (original)");
 	CHECK_FALSE(info.common.tags.empty());
@@ -126,8 +137,9 @@ TEST_CASE("rating drives the hentai marker and age restriction", "[danbooru]") {
 	// A one-field object — exercises the rating branch with no media, no content.
 	auto info_for = [](const char* rating) {
 		boost::json::object post;
+		post["id"]     = 1;
 		post["rating"] = rating;
-		return danbooru::post_to_container_info(post);
+		return danbooru::post_to_container_info(read_post(post));
 	};
 	CHECK(info_for("g").common.is_hentai == false);
 	CHECK(info_for("g").common.age_restriction == 0);
@@ -147,25 +159,25 @@ TEST_CASE("extract_post_id reads the digits after /posts/", "[danbooru]") {
 	CHECK_FALSE(danbooru::extract_post_id("/posts/abc").has_value());
 }
 
-TEST_CASE("variant selection preserves first-match and malformed-entry behavior", "[danbooru][json-view]") {
-    auto post = boost::json::parse(R"({"file_ext":"zip","file_url":"original.zip","media_asset":{"variants":[null,7,{"type":"original","url":"wrong"},{"type":"sample","url":"first.webm"},{"type":"sample","url":"second.webm"}]}})");
-    auto item = danbooru::post_to_item(post.as_object());
-    REQUIRE(item);
-    CHECK(item->image.variants.front().url == "first.webm");
+TEST_CASE("variant selection preserves first-match and malformed-entry behavior", "[danbooru][json-models]") {
+	auto post = boost::json::parse(R"({"id":1,"file_ext":"zip","file_url":"original.zip","media_asset":{"variants":[null,7,{"type":"original","url":"wrong"},{"type":"sample","url":"first.webm"},{"type":"sample","url":"second.webm"}]}})");
+	auto item = danbooru::post_to_item(read_post(post));
+	REQUIRE(item);
+	CHECK(item->image.variants.front().url == "first.webm");
     CHECK(item->kind == ImageItemKind::Video);
 
     // A first matching entry with no usable URL must not fall through to a later one.
     auto& variants = post.as_object().at("media_asset").as_object().at("variants").as_array();
     variants[3].as_object()["url"] = nullptr;
-    item = danbooru::post_to_item(post.as_object());
-    REQUIRE(item);
-    CHECK(item->image.variants.front().url == "original.zip");
+	item                           = danbooru::post_to_item(read_post(post));
+	REQUIRE(item);
+	CHECK(item->image.variants.front().url == "original.zip");
     CHECK(item->kind == ImageItemKind::Animated);
 
     for (auto malformed : {"null", "{}", "[]", R"({"variants":42})"}) {
         post.as_object()["media_asset"] = boost::json::parse(malformed);
-        item = danbooru::post_to_item(post.as_object());
-        REQUIRE(item);
-        CHECK(item->image.variants.front().url == "original.zip");
+		item                            = danbooru::post_to_item(read_post(post));
+		REQUIRE(item);
+		CHECK(item->image.variants.front().url == "original.zip");
     }
 }

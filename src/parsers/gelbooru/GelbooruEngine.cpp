@@ -5,7 +5,7 @@
  */
 #include "aniparse/parsers/gelbooru/GelbooruEngine.hpp"
 #include "aniparse/parsers/gelbooru/detail/GelbooruApi.hpp"
-#include "aniparse/json/Json.hpp"
+#include "aniparse/runtime/DecodeResponse.hpp"
 #include "aniparse/utility/Format.hpp"
 
 #include <boost/json.hpp>
@@ -101,86 +101,93 @@ namespace {
 			return request;
 		}
 
-		const boost::json::array* posts_of(const boost::json::value& envelope) const override {
-			return gelbooru::posts_of(envelope);
-		}
+	    Result<std::vector<engines::BooruPost>> parse_posts(
+	        const boost::json::value& envelope,
+	        std::optional<std::string_view> media_referer) const override {
+		    Result<std::vector<dto::Post>> decoded = std::vector<dto::Post>{};
+		    if (envelope.is_array()) {
+			    decoded = decode_response<std::vector<dto::Post>>(envelope);
+		    } else {
+			    auto page = decode_response<dto::Page>(envelope);
+			    if (!page)
+				    return unexpected(std::move(page.error()));
+			    if (page->post)
+				    decoded = std::move(page->post->items);
+		    }
+		    if (!decoded)
+			    return unexpected(std::move(decoded.error()));
+		    std::vector<engines::BooruPost> posts;
+		    posts.reserve(decoded->size());
+		    for (const auto& post : *decoded) {
+			    if (post.id <= 0)
+				    return make_request_error(
+				        RequestErrorCode::UnexpectedResponse, "Invalid booru post identity");
+			    posts.push_back({gelbooru::post_to_container_info(post, media_referer), gelbooru::post_to_item(post, media_referer)});
+		    }
+		    return posts;
+	    }
 
-		GetRequest container_request(std::string_view base, ImageContainerID id) const override {
-			GetRequest request = { .url = fmt::format("{}/index.php", base) };
+	    GetRequest container_request(std::string_view base, ImageContainerID id) const override {
+		    GetRequest request = { .url = fmt::format("{}/index.php", base) };
 			add_post_index_params(request);
 			request.url_params.add("id", std::to_string(id));
 			return request;
-		}
+	    }
 
-		const boost::json::object* single_post(const boost::json::value& envelope) const override {
-			const boost::json::array* posts = gelbooru::posts_of(envelope);
-			if (!posts || posts->empty()) {
-				return nullptr;
-			}
-			return posts->front().if_object();
-		}
+	    Result<engines::BooruPost> parse_post(const boost::json::value& envelope,
+	                                          std::optional<std::string_view> media_referer) const override {
+		    auto posts = parse_posts(envelope, media_referer);
+		    if (!posts)
+			    return unexpected(std::move(posts.error()));
+		    if (posts->empty())
+			    return make_request_error(RequestErrorCode::NotFound, "booru post not found");
+		    return std::move(posts->front());
+	    }
 
-		ImageContainerInfo post_to_container_info(
-		    const boost::json::object& post,
-		    std::optional<std::string_view> media_referer) const override {
-			return gelbooru::post_to_container_info(post, media_referer);
-		}
-
-		std::optional<ImageItem> post_to_item(
-		    const boost::json::object& post,
-		    std::optional<std::string_view> media_referer) const override {
-			return gelbooru::post_to_item(post, media_referer);
-		}
-
-		GetRequest suggest_request(std::string_view base, std::string partial,
-		                           std::optional<std::string> /*kind*/) const override {
-			// autocomplete2 is the one credential-free surface; a single tag_query type.
+	    GetRequest suggest_request(std::string_view base, std::string partial,
+	                               std::optional<std::string> /*kind*/) const override {
+		    // autocomplete2 is the one credential-free surface; a single tag_query type.
 			GetRequest request = { .url = fmt::format("{}/index.php", base) };
 			request.url_params.add("page", "autocomplete2");
 			request.url_params.add("term", std::move(partial));
 			request.url_params.add("type", "tag_query");
 			request.url_params.add("limit", "10");
 			return request;
-		}
+	    }
 
-		std::vector<SearchSuggestion> parse_suggestions(
-		    const boost::json::value& envelope) const override {
-			std::vector<SearchSuggestion> suggestions;
-			const boost::json::array* items = envelope.if_array();
-			if (!items) {
-				return suggestions;
-			}
-			for (const boost::json::value& entry : *items) {
-				const boost::json::object* item = entry.if_object();
-				if (!item) {
-					continue;
-				}
-				SearchSuggestion suggestion;
-				suggestion.value = json::str(item, "value");
-				if (suggestion.value.empty()) {
-					continue;
-				}
-				suggestion.label = json::str(item, "label");
-				if (suggestion.label.empty()) {
-					suggestion.label = suggestion.value;
-				}
-				// Gelbooru reports post_count as a STRING; parse it leniently.
-				if (std::string count = json::str(item, "post_count"); !count.empty()) {
-					if (long parsed = std::atol(count.c_str()); parsed > 0) {
-						suggestion.count = parsed;
-					}
-				}
-				suggestion.category = category_axis(json::str(item, "category"));
-				suggestions.push_back(std::move(suggestion));
-			}
-			return suggestions;
-		}
+	    Result<std::vector<SearchSuggestion>> parse_suggestions(
+	        const boost::json::value& envelope) const override {
+		    std::vector<SearchSuggestion> suggestions;
+		    auto items = decode_response<std::vector<dto::Suggestion>>(envelope);
+		    if (!items)
+			    return unexpected(std::move(items.error()));
+		    for (const auto& item : *items) {
+			    SearchSuggestion suggestion;
+			    suggestion.value = item.value;
+			    if (suggestion.value.empty()) {
+				    continue;
+			    }
+			    suggestion.label = item.label.value_or("");
+			    if (suggestion.label.empty()) {
+				    suggestion.label = suggestion.value;
+			    }
+			    // Gelbooru reports post_count as a STRING; parse it leniently.
+			    if (std::string count = item.post_count.value_or(""); !count.empty()) {
+				    if (long parsed = std::atol(count.c_str()); parsed > 0) {
+					    suggestion.count = parsed;
+				    }
+			    }
+			    suggestion.category = category_axis(item.category.value_or(""));
+			    suggestions.push_back(std::move(suggestion));
+		    }
+		    return suggestions;
+	    }
 
-		std::optional<ImageContainerID> post_id_from_url(const ParsedUrl& url) const override {
-			// Gelbooru addresses by query param, not path.
+	    std::optional<ImageContainerID> post_id_from_url(const ParsedUrl& url) const override {
+		    // Gelbooru addresses by query param, not path.
 			return gelbooru::extract_id(url.query());
-		}
-	};
+	    }
+    };
 } // namespace
 
 const engines::BooruEngine& engine() {

@@ -5,7 +5,7 @@
  */
 #include "aniparse/parsers/danbooru/DanbooruEngine.hpp"
 #include "aniparse/parsers/danbooru/detail/DanbooruApi.hpp"
-#include "aniparse/json/Json.hpp"
+#include "aniparse/runtime/DecodeResponse.hpp"
 #include "aniparse/utility/Format.hpp"
 
 #include <boost/json.hpp>
@@ -97,36 +97,41 @@ namespace {
 			return request;
 		}
 
-		const boost::json::array* posts_of(const boost::json::value& envelope) const override {
-			// A listing is a bare [post, ...] array.
-			return envelope.if_array();
-		}
+	    Result<std::vector<engines::BooruPost>> parse_posts(
+	        const boost::json::value& envelope,
+	        std::optional<std::string_view> /*media_referer*/) const override {
+		    auto decoded = decode_response<std::vector<dto::Post>>(envelope);
+		    if (!decoded)
+			    return unexpected(std::move(decoded.error()));
+		    std::vector<engines::BooruPost> posts;
+		    posts.reserve(decoded->size());
+		    for (const auto& post : *decoded) {
+			    if (post.id <= 0)
+				    return make_request_error(
+				        RequestErrorCode::UnexpectedResponse, "Invalid booru post identity");
+			    posts.push_back({danbooru::post_to_container_info(post), danbooru::post_to_item(post)});
+		    }
+		    return posts;
+	    }
 
-		GetRequest container_request(std::string_view base, ImageContainerID id) const override {
-			return GetRequest{ .url = fmt::format("{}/posts/{}.json", base, id) };
-		}
+	    GetRequest container_request(std::string_view base, ImageContainerID id) const override {
+		    return GetRequest{ .url = fmt::format("{}/posts/{}.json", base, id) };
+	    }
 
-		const boost::json::object* single_post(const boost::json::value& envelope) const override {
-			// /posts/{id}.json returns an object, not an array.
-			return envelope.if_object();
-		}
+	    Result<engines::BooruPost> parse_post(const boost::json::value& envelope,
+	                                          std::optional<std::string_view> /*media_referer*/) const override {
+		    auto post = decode_response<dto::Post>(envelope);
+		    if (!post)
+			    return unexpected(std::move(post.error()));
+		    if (post->id <= 0)
+			    return make_request_error(
+			        RequestErrorCode::UnexpectedResponse, "Invalid booru post identity");
+		    return engines::BooruPost{danbooru::post_to_container_info(*post), danbooru::post_to_item(*post)};
+	    }
 
-		ImageContainerInfo post_to_container_info(
-		    const boost::json::object& post,
-		    std::optional<std::string_view> /*media_referer*/) const override {
-			// Danbooru's CDN serves media to a bare GET — no Referer to attach.
-			return danbooru::post_to_container_info(post);
-		}
-
-		std::optional<ImageItem> post_to_item(
-		    const boost::json::object& post,
-		    std::optional<std::string_view> /*media_referer*/) const override {
-			return danbooru::post_to_item(post);
-		}
-
-		GetRequest suggest_request(std::string_view base, std::string partial,
-		                           std::optional<std::string> kind) const override {
-			// The only narrowing Danbooru's autocomplete offers as a distinct type is
+	    GetRequest suggest_request(std::string_view base, std::string partial,
+	                               std::optional<std::string> kind) const override {
+		    // The only narrowing Danbooru's autocomplete offers as a distinct type is
 			// artist; anything else queries all tags and comes back typed per item.
 			std::string type = (kind && *kind == search_keys::artist) ? "artist" : "tag_query";
 
@@ -135,43 +140,38 @@ namespace {
 			request.url_params.add("search[type]", std::move(type));
 			request.url_params.add("limit", "10");
 			return request;
-		}
+	    }
 
-		std::vector<SearchSuggestion> parse_suggestions(
-		    const boost::json::value& envelope) const override {
-			std::vector<SearchSuggestion> suggestions;
-			const boost::json::array* items = envelope.if_array();
-			if (!items) {
-				return suggestions;
-			}
-			for (const boost::json::value& entry : *items) {
-				const boost::json::object* item = entry.if_object();
-				if (!item) {
-					continue;
-				}
-				SearchSuggestion suggestion;
-				suggestion.value = aniparse::json::str(item, "value");
-				if (suggestion.value.empty()) {
-					continue;
-				}
-				suggestion.label = aniparse::json::str(item, "label");
-				if (suggestion.label.empty()) {
-					suggestion.label = suggestion.value;
-				}
-				if (std::int64_t count = aniparse::json::integer(item, "post_count"); count > 0) {
-					suggestion.count = static_cast<long>(count);
-				}
-				suggestion.category = category_axis(aniparse::json::integer(item, "category"));
-				suggestions.push_back(std::move(suggestion));
-			}
-			return suggestions;
-		}
+	    Result<std::vector<SearchSuggestion>> parse_suggestions(
+	        const boost::json::value& envelope) const override {
+		    std::vector<SearchSuggestion> suggestions;
+		    auto items = decode_response<std::vector<dto::Suggestion>>(envelope);
+		    if (!items)
+			    return unexpected(std::move(items.error()));
+		    for (const auto& item : *items) {
+			    SearchSuggestion suggestion;
+			    suggestion.value = item.value;
+			    if (suggestion.value.empty()) {
+				    continue;
+			    }
+			    suggestion.label = item.label.value_or("");
+			    if (suggestion.label.empty()) {
+				    suggestion.label = suggestion.value;
+			    }
+			    if (std::int64_t count = item.post_count.value_or(0); count > 0) {
+				    suggestion.count = static_cast<long>(count);
+			    }
+			    suggestion.category = category_axis(item.category.value_or(0));
+			    suggestions.push_back(std::move(suggestion));
+		    }
+		    return suggestions;
+	    }
 
-		std::optional<ImageContainerID> post_id_from_url(const ParsedUrl& url) const override {
-			return danbooru::extract_post_id(url.path());
-		}
+	    std::optional<ImageContainerID> post_id_from_url(const ParsedUrl& url) const override {
+		    return danbooru::extract_post_id(url.path());
+	    }
 
-		std::optional<ImageContainerID> pool_id_from_url(const ParsedUrl& url) const override {
+	    std::optional<ImageContainerID> pool_id_from_url(const ParsedUrl& url) const override {
 			return danbooru::extract_pool_id(url.path());
 		}
 
@@ -179,13 +179,18 @@ namespace {
 			return GetRequest{ .url = fmt::format("{}/pools/{}.json", base, id) };
 		}
 
-		ImageContainerInfo pool_to_container_info(const boost::json::object& pool) const override {
-			return danbooru::pool_to_container_info(pool);
-		}
+	    Result<ImageContainerInfo> pool_to_container_info(const boost::json::value& envelope) const override {
+		    auto pool = decode_response<dto::Pool>(envelope);
+		    if (!pool)
+			    return unexpected(std::move(pool.error()));
+		    if (pool->id <= 0)
+			    return make_request_error(RequestErrorCode::UnexpectedResponse, "Invalid booru pool identity");
+		    return danbooru::pool_to_container_info(*pool);
+	    }
 
-		GetRequest pool_items_request(std::string_view base, ImageContainerID id,
-		                              const GetFilters& filters) const override {
-			const pageoff limit = std::min<pageoff>(
+	    GetRequest pool_items_request(std::string_view base, ImageContainerID id,
+	                                  const GetFilters& filters) const override {
+		    const pageoff limit = std::min<pageoff>(
 			    filters.limit == page_no_limit ? default_limit : static_cast<pageoff>(filters.limit),
 			    max_page_limit);
 			// GetFilters::from is a 0-based item offset; Danbooru pages by 1-based page.
@@ -197,8 +202,8 @@ namespace {
 			request.url_params.add("page",  std::to_string(page));
 			request.url_params.add("limit", std::to_string(limit));
 			return request;
-		}
-	};
+	    }
+    };
 } // namespace
 
 const engines::BooruEngine& engine() {

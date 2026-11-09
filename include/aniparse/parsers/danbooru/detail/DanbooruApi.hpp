@@ -7,7 +7,7 @@
 #include "aniparse/net/Headers.hpp"
 #include "aniparse/images/ImagesGetter.hpp"
 
-#include <boost/json.hpp>
+#include "aniparse/parsers/danbooru/detail/DanbooruModels.hpp"
 
 #include <optional>
 #include <span>
@@ -38,16 +38,16 @@ ImageItemKind derive_kind(std::string_view file_ext);
 /// Map a Danbooru post object to the container's metadata (a post is a
 /// container-of-one). Title is synthesized from character/copyright tags, since a
 /// booru post has none of its own; revision rides on updated_at.
-ImageContainerInfo post_to_container_info(const boost::json::object& post);
+ImageContainerInfo post_to_container_info(const dto::Post& post);
 
 /// Map a Danbooru post object to its single media leaf. nullopt when the post has
 /// no servable file (banned/deleted posts carry a null file_url) — the caller
 /// then yields an empty container. Ugoira (zip) prefers a playable sample variant.
-std::optional<ImageItem> post_to_item(const boost::json::object& post);
+std::optional<ImageItem> post_to_item(const dto::Post& post);
 
 /// Map a Danbooru pool object (/pools/{id}.json) to container metadata: a pool is a
 /// container-of-many (an ordered set of posts). Title is the pool name, total_items
 /// its post_count; revision rides on updated_at.
-ImageContainerInfo pool_to_container_info(const boost::json::object& pool);
+ImageContainerInfo pool_to_container_info(const dto::Pool& pool);
 
 } // namespace aniparse::parsers::danbooru

@@ -4,8 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "aniparse/parsers/danbooru/detail/DanbooruApi.hpp"
-#include "aniparse/json/Json.hpp"
-#include "aniparse/json/View.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 
 #include <boost/json.hpp>
@@ -18,13 +16,9 @@ namespace {
 	/// The five tag-category fields Danbooru pre-splits a post's tag string into.
 	/// Every entry becomes a Tag whose ref is the raw underscored token that
 	/// round-trips straight back into a `tags=` search (the token-as-key invariant).
-	void append_tags(std::vector<Tag>& tags, const boost::json::object& post,
-	                 std::string_view field) {
-		// Own the string: json::str returns by value, so a string_view over it
-		// would dangle the moment this expression ends (Json.hpp's temporary caveat).
-		std::string names = json::str(post, field);
-		std::size_t start = 0;
-		while (start < names.size()) {
+    void append_tags(std::vector<Tag>& tags, std::string_view names) {
+	    std::size_t start = 0;
+	    while (start < names.size()) {
 			std::size_t end = names.find(' ', start);
 			if (end == std::string_view::npos) {
 				end = names.size();
@@ -35,15 +29,15 @@ namespace {
 			}
 			start = end + 1;
 		}
-	}
+    }
 
-	/// A booru post has no title of its own; synthesize one from the character and
-	/// copyright tags ("hatsune_miku (vocaloid)"), falling back to "#<id>".
-	std::string synthesize_title(const boost::json::object& post, ImageContainerID id) {
-		std::string character = json::str(post, "tag_string_character");
-		std::string copyright = json::str(post, "tag_string_copyright");
-		// Keep only the first tag of each field for a short, readable label.
-		auto first_token = [](std::string_view s) {
+    /// A booru post has no title of its own; synthesize one from the character and
+    /// copyright tags ("hatsune_miku (vocaloid)"), falling back to "#<id>".
+    std::string synthesize_title(const dto::Post& post, ImageContainerID id) {
+	    std::string character = post.tag_string_character.value_or("");
+	    std::string copyright = post.tag_string_copyright.value_or("");
+	    // Keep only the first tag of each field for a short, readable label.
+	    auto first_token = [](std::string_view s) {
 			std::size_t space = s.find(' ');
 			return std::string(space == std::string_view::npos ? s : s.substr(0, space));
 		};
@@ -59,21 +53,19 @@ namespace {
 			title = "#" + std::to_string(id);
 		}
 		return title;
-	}
+    }
 
-	/// A media_asset.variants[] entry with the given file type, if the post has one
-	/// — used to pick a playable url for ugoira (whose top-level file_url is a zip).
-	std::string variant_url(const boost::json::object& post, std::string_view type) {
-		auto variants = json::View(post)
-		    | json::views::select(".media_asset.variants[*]")
-		    | std::views::filter([type](json::View variant) {
-		          return variant.field("type").as<std::string>() == type;
-		      });
-		for (const auto& variant : variants) {
-			return variant.field("url").as<std::string>().value_or("");
-		}
-		return {};
-	}
+    /// A media_asset.variants[] entry with the given file type, if the post has one
+    /// — used to pick a playable url for ugoira (whose top-level file_url is a zip).
+    std::string variant_url(const dto::Post& post, std::string_view type) {
+	    if (!post.media_asset || !post.media_asset->variants)
+		    return {};
+	    for (const auto& variant : *post.media_asset->variants) {
+		    if (variant && variant->type == type)
+			    return variant->url.value_or("");
+	    }
+	    return {};
+    }
 } // namespace
 
 Headers api_headers() {
@@ -107,20 +99,20 @@ ImageItemKind derive_kind(std::string_view file_ext) {
 	return ImageItemKind::Still;
 }
 
-ImageContainerInfo post_to_container_info(const boost::json::object& post) {
+ImageContainerInfo post_to_container_info(const dto::Post& post) {
 	ImageContainerInfo info;
-	info.id = static_cast<ImageContainerID>(json::integer(post, "id"));
+	info.id           = static_cast<ImageContainerID>(post.id);
 	info.common.title = synthesize_title(post, info.id);
 
-	append_tags(info.common.tags, post, "tag_string_artist");
-	append_tags(info.common.tags, post, "tag_string_copyright");
-	append_tags(info.common.tags, post, "tag_string_character");
-	append_tags(info.common.tags, post, "tag_string_general");
-	append_tags(info.common.tags, post, "tag_string_meta");
+	append_tags(info.common.tags, post.tag_string_artist.value_or(""));
+	append_tags(info.common.tags, post.tag_string_copyright.value_or(""));
+	append_tags(info.common.tags, post.tag_string_character.value_or(""));
+	append_tags(info.common.tags, post.tag_string_general.value_or(""));
+	append_tags(info.common.tags, post.tag_string_meta.value_or(""));
 
 	// Copyright is a space-separated list; a post can derive from several franchises,
 	// so surface every one (primary — the same token the title uses — lands first).
-	if (std::string copyright = json::str(post, "tag_string_copyright"); !copyright.empty()) {
+	if (std::string copyright = post.tag_string_copyright.value_or(""); !copyright.empty()) {
 		for (std::size_t start = 0; start < copyright.size();) {
 			const std::size_t space = copyright.find(' ', start);
 			const std::size_t end = space == std::string::npos ? copyright.size() : space;
@@ -132,16 +124,16 @@ ImageContainerInfo post_to_container_info(const boost::json::object& post) {
 		}
 	}
 
-	if (std::string preview = json::str(post, "preview_file_url"); !preview.empty()) {
+	if (std::string preview = post.preview_file_url.value_or(""); !preview.empty()) {
 		info.common.previews.push_back(Image{ .variants = { ImageVariant{ .url = std::move(preview) } }});
 	}
 
 	// Opaque change marker: the post's last-updated stamp. Compared only for
 	// equality, so the raw string (tz + millisecond fraction) rides as-is.
-	info.common.revision = json::str(post, "updated_at");
+	info.common.revision = post.updated_at.value_or("");
 
 	// Danbooru rating is g/s/q/e; explicit is the source's own hentai marker.
-	std::string rating = json::str(post, "rating");
+	std::string rating    = post.rating.value_or("");
 	info.common.is_hentai = rating == "e";
 	if (rating == "q" || rating == "e") {
 		info.common.age_restriction = 18;
@@ -152,9 +144,9 @@ ImageContainerInfo post_to_container_info(const boost::json::object& post) {
 	return info;
 }
 
-std::optional<ImageItem> post_to_item(const boost::json::object& post) {
-	std::string file_url = json::str(post, "file_url");
-	std::string file_ext = json::str(post, "file_ext");
+std::optional<ImageItem> post_to_item(const dto::Post& post) {
+	std::string file_url = post.file_url.value_or("");
+	std::string file_ext = post.file_ext.value_or("");
 
 	// Banned/deleted posts carry no servable file — no media leaf to yield.
 	if (file_url.empty()) {
@@ -176,15 +168,15 @@ std::optional<ImageItem> post_to_item(const boost::json::object& post) {
 	item.image.variants.push_back(ImageVariant{ .url = std::move(file_url) });
 	item.kind = kind;
 
-	int width  = static_cast<int>(json::integer(post, "image_width"));
-	int height = static_cast<int>(json::integer(post, "image_height"));
+	int width  = static_cast<int>(post.image_width.value_or(0));
+	int height = static_cast<int>(post.image_height.value_or(0));
 	if (width > 0 && height > 0) {
 		item.image.variants.front().size = ImageResolution{ .width = width, .height = height };
 	}
 
 	// A thumbnail distinct from the media, useful as a poster for non-stills.
 	if (kind != ImageItemKind::Still) {
-		if (std::string preview = json::str(post, "preview_file_url"); !preview.empty()) {
+		if (std::string preview = post.preview_file_url.value_or(""); !preview.empty()) {
 			item.poster = Image{ .variants = { ImageVariant{ .url = std::move(preview) } }};
 		}
 	}
@@ -194,15 +186,15 @@ std::optional<ImageItem> post_to_item(const boost::json::object& post) {
 	return item;
 }
 
-ImageContainerInfo pool_to_container_info(const boost::json::object& pool) {
+ImageContainerInfo pool_to_container_info(const dto::Pool& pool) {
 	ImageContainerInfo info;
-	info.id = static_cast<ImageContainerID>(json::integer(pool, "id"));
+	info.id                      = static_cast<ImageContainerID>(pool.id);
 	// A pool has a name of its own (unlike a post), so no title synthesis needed.
-	info.common.title = json::str(pool, "name");
-	info.common.description.text = json::str(pool, "description");
+	info.common.title            = pool.name.value_or("");
+	info.common.description.text = pool.description.value_or("");
 	// The pool states its size up front; items() pages through that many posts.
-	info.total_items = static_cast<long>(json::integer(pool, "post_count"));
-	info.common.revision = json::str(pool, "updated_at");
+	info.total_items             = static_cast<long>(pool.post_count);
+	info.common.revision         = pool.updated_at.value_or("");
 	return info;
 }
 

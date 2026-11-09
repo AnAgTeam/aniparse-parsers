@@ -7,6 +7,8 @@
 
 #include "aniparse/parsers/gelbooru/detail/GelbooruApi.hpp"
 
+#include <aniparse/json/Decode.hpp>
+#include <aniparse/parsers/gelbooru/GelbooruEngine.hpp>
 #include <boost/json.hpp>
 
 // Deterministic mapping tests over a synthetic Gelbooru DAPI envelope. Drive only
@@ -18,30 +20,38 @@ namespace gelbooru = aniparse::parsers::gelbooru;
 using aniparse::ImageItemKind;
 using aniparse::parsertest::load_fixture_json;
 
-TEST_CASE("gelbooru posts_of unwraps the envelope and guards empty results", "[gelbooru]") {
-	boost::json::value env = load_fixture_json("gelbooru/fixtures/posts_page.json");
-	const boost::json::array* posts = gelbooru::posts_of(env);
-	REQUIRE(posts != nullptr);
-	CHECK(posts->size() == 2);
+namespace {
+gelbooru::dto::Post read_post(const boost::json::value& value) {
+	// Mapping tests exercise production tolerance explicitly in either build.
+	auto model = aniparse::json::decode<gelbooru::dto::Post>(value, nullptr);
+	REQUIRE(model);
+	return std::move(*model);
+}
+} // namespace
 
-	// Zero-result shapes read as "no posts", not an error.
-	const boost::json::value missing   = boost::json::parse(R"({"@attributes":{}})");
-	const boost::json::value empty_str  = boost::json::parse(R"({"post":""})");
-	CHECK(gelbooru::posts_of(missing) == nullptr);
-	CHECK(gelbooru::posts_of(empty_str) == nullptr);
-
-	// A bare array (some deployments) is accepted directly.
-	const boost::json::value bare = boost::json::parse(R"([{"id":1}])");
-	REQUIRE(gelbooru::posts_of(bare) != nullptr);
-	CHECK(gelbooru::posts_of(bare)->size() == 1);
+TEST_CASE("gelbooru decodes DAPI empty results without hiding malformed pages", "[gelbooru][json-models]") {
+	for (const auto* body : {R"({"@attributes":{}})", R"({"post":""})", R"({"post":null})", "[]"}) {
+		auto posts = gelbooru::engine().parse_posts(boost::json::parse(body), std::nullopt);
+		REQUIRE(posts);
+		CHECK(posts->empty());
+	}
+	for (const auto* body : {R"({"post":42})", R"({"post":"broken"})", R"({"post":[{"id":"bad"}]})", R"([{}])"}) {
+		auto posts = gelbooru::engine().parse_posts(boost::json::parse(body), std::nullopt);
+		REQUIRE_FALSE(posts);
+		CHECK(posts.error().code == aniparse::RequestErrorCode::UnexpectedResponse);
+	}
+	auto bare = gelbooru::engine().parse_posts(boost::json::parse(R"([{"id":1}])"), std::nullopt);
+	REQUIRE(bare);
+	REQUIRE(bare->size() == 1);
+	CHECK(bare->front().info.id == 1);
 }
 
 TEST_CASE("gelbooru post maps tags, uploader, rating and revision", "[gelbooru]") {
 	boost::json::value env = load_fixture_json("gelbooru/fixtures/posts_page.json");
-	const boost::json::array* posts = gelbooru::posts_of(env);
+	const boost::json::array* posts = env.at("post").if_array();
 	REQUIRE(posts);
 	aniparse::ImageContainerInfo info =
-	    gelbooru::post_to_container_info(posts->at(0).as_object(), "https://gelbooru.com/");
+	    gelbooru::post_to_container_info(read_post(posts->at(0)), "https://gelbooru.com/");
 
 	CHECK(info.id == 8000001);
 	CHECK(info.common.title == "#8000001"); // synthesized — a booru post has no title
@@ -60,10 +70,10 @@ TEST_CASE("gelbooru post maps tags, uploader, rating and revision", "[gelbooru]"
 
 TEST_CASE("gelbooru media leaf carries the Referer; video derives kind and poster", "[gelbooru]") {
 	boost::json::value env = load_fixture_json("gelbooru/fixtures/posts_page.json");
-	const boost::json::array* posts = gelbooru::posts_of(env);
+	const boost::json::array* posts = env.at("post").if_array();
 	REQUIRE(posts);
 
-	auto still = gelbooru::post_to_item(posts->at(0).as_object(), "https://gelbooru.com/");
+	auto still = gelbooru::post_to_item(read_post(posts->at(0)), "https://gelbooru.com/");
 	REQUIRE(still.has_value());
 	CHECK(still->kind == ImageItemKind::Still);
 	CHECK(still->image.variants.front().url == "https://img4.gelbooru.com/images/ab/cd/abcd0001.png");
@@ -74,11 +84,11 @@ TEST_CASE("gelbooru media leaf carries the Referer; video derives kind and poste
 
 	// The Referer is site data, not baked into the mapping: with no referer, none is
 	// attached (the discriminating check that the hardcoded host is gone).
-	auto still_no_ref = gelbooru::post_to_item(posts->at(0).as_object(), std::nullopt);
+	auto still_no_ref = gelbooru::post_to_item(read_post(posts->at(0)), std::nullopt);
 	REQUIRE(still_no_ref.has_value());
 	CHECK(still_no_ref->image.headers.get("Referer").empty());
 
-	auto video = gelbooru::post_to_item(posts->at(1).as_object(), "https://gelbooru.com/");
+	auto video = gelbooru::post_to_item(read_post(posts->at(1)), "https://gelbooru.com/");
 	REQUIRE(video.has_value());
 	CHECK(video->kind == ImageItemKind::Video); // .webm
 	// sample_url is empty, so the preview stands in as the poster.

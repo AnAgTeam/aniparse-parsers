@@ -7,7 +7,7 @@
 #include "aniparse/manga/MangaGetter.hpp"
 #include "aniparse/anime/AnimeInfo.hpp"
 #include "aniparse/parsers/anilist/detail/AniListModels.hpp"
-#include <aniparse/json/Decode.hpp>
+#include <aniparse/runtime/DecodeResponse.hpp>
 
 #include <boost/json.hpp>
 
@@ -39,13 +39,10 @@ std::string graphql_body(std::string_view query, boost::json::object variables);
  */
 template<class T, class Context = json::DefaultContext>
 Result<T> decode_response(const boost::json::value& envelope, const Context& context = {}) {
-    auto errors = json::decode<dto::Errors>(envelope, context);
-    if (!errors) {
-        return make_request_error(RequestErrorCode::UnexpectedResponse,
-            "Invalid AniList error envelope: " + errors.error().message(),
-            std::nullopt, boost::json::serialize(envelope));
-    }
-    if (errors->errors && !errors->errors->empty()) {
+	auto errors = aniparse::decode_response<dto::Errors>(envelope, "Invalid AniList error envelope", context);
+	if (!errors)
+		return unexpected(std::move(errors.error()));
+	if (errors->errors && !errors->errors->empty()) {
         auto message = errors->errors->front().message;
         if (message.empty()) {
             message = "AniList returned a GraphQL error";
@@ -53,13 +50,10 @@ Result<T> decode_response(const boost::json::value& envelope, const Context& con
         return make_request_error(RequestErrorCode::UnexpectedResponse,
             std::move(message), std::nullopt, boost::json::serialize(envelope));
     }
-    auto response = json::decode<dto::Response<T>>(envelope, context);
-    if (!response) {
-        return make_request_error(RequestErrorCode::UnexpectedResponse,
-            "Invalid AniList response data: " + response.error().message(),
-            std::nullopt, boost::json::serialize(envelope));
-    }
-    return std::move(response->data);
+	auto response = aniparse::decode_response<dto::Response<T>>(envelope, "Invalid AniList response data", context);
+	if (!response)
+		return unexpected(std::move(response.error()));
+	return std::move(response->data);
 }
 
 /// The numeric media id in an AniList anime or manga URL path, if any.

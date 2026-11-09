@@ -107,11 +107,11 @@ TEST_CASE("Source work keys survive mapping without numeric narrowing", "[conten
         const boost::json::object resource{
             {"id", key}, {"attributes", boost::json::object{{"canonicalTitle", "Fixture title"}}}
         };
-        CHECK(parsers::kitsu::media_to_preview(resource).id == key);
-        CHECK(parsers::kitsu::media_to_info(resource, nullptr).id == key);
-    }
+		CHECK(parsers::kitsu::media_to_preview(boost::json::value_to<parsers::kitsu::dto::Resource>(boost::json::value(resource))).id == key);
+		CHECK(parsers::kitsu::media_to_info(boost::json::value_to<parsers::kitsu::dto::Resource>(boost::json::value(resource))).id == key);
+	}
 
-    CHECK(parsers::kitsu::media_to_preview({}).id.empty());
+	CHECK(parsers::kitsu::media_to_preview({}).id.empty());
     CHECK(parsers::anilist::media_to_preview({}).id.empty());
     CHECK(parsers::anilist::media_to_info({}).id.empty());
 
@@ -233,9 +233,9 @@ TEST_CASE("Title forms and cover sizes survive public source mapping", "[media-m
                 }
             }
         })").as_object();
-        auto info = parsers::kitsu::media_to_preview(resource);
-        CHECK(info.common.canonical_title == "Romaji");
-        REQUIRE(info.common.alternative_titles.size() == 2);
+		auto info           = parsers::kitsu::media_to_preview(boost::json::value_to<parsers::kitsu::dto::Resource>(boost::json::value(resource)));
+		CHECK(info.common.canonical_title == "Romaji");
+		REQUIRE(info.common.alternative_titles.size() == 2);
         CHECK(info.common.alternative_titles[0].title == "日本語");
         CHECK(info.common.alternative_titles[0].label == "ja_jp");
         CHECK(info.common.alternative_titles[1].title == "Short");
@@ -260,4 +260,28 @@ TEST_CASE("Title forms and cover sizes survive public source mapping", "[media-m
         REQUIRE(aliases.common.alternative_titles.size() == 1);
         CHECK(aliases.common.alternative_titles.front().title == "Alias");
     }
+}
+
+CORO_TEST_CASE("Kitsu getter propagates model errors and honors the build conversion policy", "[content-catalog][json-model]") {
+	parsers::KitsuParser parser;
+	auto mock    = parsertest::make_mock(R"({"data":[{"id":38}]})");
+	auto profile = parser.make_profile("main");
+	auto context = profile->make_session(test_services(mock)).snapshot();
+	auto root    = parser.make_catalog_getter("main");
+	auto invalid = co_await root->latest(context, {.limit = 1});
+	REQUIRE_FALSE(invalid.has_value());
+	CHECK(invalid.error().code == RequestErrorCode::UnexpectedResponse);
+#if ANIPARSE_JSON_CHECKS
+	CHECK(invalid.error().message.find("$.data[0].id") != std::string::npos);
+#endif
+	mock->response->body = R"({"data":[{"id":"38","attributes":{"canonicalTitle":42}}]})";
+	auto metadata        = co_await root->latest(context, {.limit = 1});
+#if ANIPARSE_JSON_CHECKS
+	REQUIRE_FALSE(metadata.has_value());
+	CHECK(metadata.error().message.find("$.data[0].attributes.canonicalTitle") != std::string::npos);
+#else
+	REQUIRE(metadata);
+	REQUIRE(metadata->results.size() == 1);
+	CHECK(metadata->results.front().item.manga->preview_info()->common.title.empty());
+#endif
 }

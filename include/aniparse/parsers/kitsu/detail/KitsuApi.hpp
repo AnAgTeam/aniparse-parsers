@@ -7,7 +7,7 @@
 #include "aniparse/manga/MangaGetter.hpp"
 #include "aniparse/anime/AnimeInfo.hpp"
 
-#include <boost/json.hpp>
+#include "aniparse/parsers/kitsu/detail/KitsuModels.hpp"
 
 #include <optional>
 #include <span>
@@ -26,33 +26,23 @@ std::span<const std::string_view> api_hosts();
 /// JSON:API media type — used as both Accept and Content-Type.
 inline constexpr std::string_view media_type = "application/vnd.api+json";
 
-/// A JSON:API single-resource envelope is {"data": {...}}. Pull "data" out as an
-/// object, nullptr if the shape does not match.
-const boost::json::object* data_object(const boost::json::value& envelope);
-
-/// A JSON:API collection envelope is {"data": [...]}. Pull "data" out as an array.
-const boost::json::array* data_array(const boost::json::value& envelope);
-
-/// Total resource count from {"meta":{"count":N}}, 0 if absent.
-std::size_t meta_count(const boost::json::value& envelope);
-
 /// The numeric ID or slug in a Kitsu anime or manga URL path, if present.
 std::optional<std::string> extract_ref(std::string_view path);
 
 /// Map a Kitsu manga resource (id + attributes) to a preview MangaInfo
 /// (id/title/poster), returned by preview_info without a detail fetch.
-MangaInfo media_to_preview(const boost::json::object& resource);
+MangaInfo media_to_preview(const dto::Resource& resource);
 
 /// Map a full Kitsu manga resource to MangaInfo. @p included is the envelope's
 /// top-level "included" array (categories requested via ?include=categories),
-/// folded into tags; pass nullptr when categories were not sideloaded.
-MangaInfo media_to_info(const boost::json::object& resource,
-                        const boost::json::array* included);
+/// folded into tags; pass an empty span when categories were not sideloaded.
+MangaInfo media_to_info(const dto::Resource& resource,
+                        std::span<const Tolerant<dto::Resource>> included = {});
 
 /// Map an anime listing card, retaining its source identity and common metadata.
-AnimeInfo anime_to_preview(const boost::json::object& media);
+AnimeInfo anime_to_preview(const dto::Resource& media);
 
 /// Map full anime metadata with sideloaded categories and external identities.
-AnimeInfo anime_to_info(const boost::json::object& resource, const boost::json::array* included);
+AnimeInfo anime_to_info(const dto::Resource& resource, std::span<const Tolerant<dto::Resource>> included = {});
 
 } // namespace aniparse::parsers::kitsu

@@ -8,7 +8,7 @@
 #include "aniparse/parsers/kitsu/KitsuMangaGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuAnimeGetter.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
-#include "aniparse/json/Json.hpp"
+#include "aniparse/runtime/DecodeResponse.hpp"
 #include "aniparse/utility/Coroutines.hpp"
 #include "aniparse/utility/Format.hpp"
 
@@ -46,39 +46,34 @@ namespace {
 
 	/// Parse a {"data":[manga,...]} collection into a page of media getters, each
 	/// carrying its short-card preview so preview_info needs no extra fetch.
-	PageResults<CatalogEntry> build_media_page(
-	    const boost::json::value& envelope, const GetFilters& filters, MediaKind kind) {
-		PageResults<CatalogEntry> results;
-		const boost::json::array* items = kitsu::data_array(envelope);
-		if (!items) {
-			return results;
-		}
-		for (const boost::json::value& entry : *items) {
-			const boost::json::object* resource = entry.if_object();
-			if (!resource) {
-				continue;
-			}
-            if (results.results.size() >= filters.limit) break;
-			std::string ref = aniparse::json::str(*resource, "id");
-			if (ref.empty()) {
-				continue;
-			}
-            if (kind == MediaKind::Anime)
-                results.append(filters.from, std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(*resource)));
-            else
-                results.append(filters.from, std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(*resource)));
-		}
-		results.total_count = kitsu::meta_count(envelope);
-		return results;
-	}
+    Result<PageResults<CatalogEntry>> build_media_page(
+        const boost::json::value& envelope, const GetFilters& filters, MediaKind kind) {
+	    PageResults<CatalogEntry> results;
+	    auto decoded = decode_response<kitsu::dto::Page>(envelope, "Invalid Kitsu collection");
+	    if (!decoded)
+		    return unexpected(std::move(decoded.error()));
+	    for (const auto& resource : decoded->data) {
+		    if (results.results.size() >= filters.limit)
+			    break;
+		    std::string ref = resource.id;
+		    if (ref.empty())
+			    return make_request_error(RequestErrorCode::UnexpectedResponse, "Missing Kitsu ID");
+		    if (kind == MediaKind::Anime)
+			    results.append(filters.from, std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(resource)));
+		    else
+			    results.append(filters.from, std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(resource)));
+	    }
+	    results.total_count = decoded->meta ? decoded->meta->count.value_or(0) : 0;
+	    return results;
+    }
 
-	/// The tokens selected on an identity axis, comma-joined for a Kitsu filter[...]
-	/// (its filters take a comma list, so a whole selection resolves in ONE request —
-	/// which is what the identity keys promise). Empty when the caller did not use the
-	/// key. Nullopt when a token is not a positive integer: every vocabulary Kitsu maps
-	/// is numeric, and a token that is not one is a caller bug worth reporting, never a
-	/// token to quietly drop (a dropped lookup returns a plausible wrong page).
-	std::optional<std::string> selected_ids(const SearchFilters& filters, std::string_view key) {
+    /// The tokens selected on an identity axis, comma-joined for a Kitsu filter[...]
+    /// (its filters take a comma list, so a whole selection resolves in ONE request —
+    /// which is what the identity keys promise). Empty when the caller did not use the
+    /// key. Nullopt when a token is not a positive integer: every vocabulary Kitsu maps
+    /// is numeric, and a token that is not one is a caller bug worth reporting, never a
+    /// token to quietly drop (a dropped lookup returns a plausible wrong page).
+    std::optional<std::string> selected_ids(const SearchFilters& filters, std::string_view key) {
 		auto entry = filters.find(key);
 		if (entry == filters.end()) {
 			return std::string{};
@@ -112,35 +107,33 @@ namespace {
 
 	/// Parse a /mappings?include=item envelope into a page of getters. The mappings in
 	/// "data" carry no metadata — the media they point at ride in "included".
-	PageResults<CatalogEntry> build_mapped_page(
-	    const boost::json::value& envelope, const GetFilters& filters, MediaKind kind) {
-		PageResults<CatalogEntry> results;
-		const boost::json::array* included =
-		    aniparse::json::array_field(envelope.if_object(), "included");
-		if (!included) {
-			return results;
-		}
-		for (const boost::json::value& entry : *included) {
-			const boost::json::object* resource = entry.if_object();
-			if (!resource || aniparse::json::str(*resource, "type") != (kind == MediaKind::Anime ? "anime" : "manga")) {
-				continue;
-			}
-            if (results.results.size() >= filters.limit) break;
-			std::string ref = aniparse::json::str(*resource, "id");
-			if (ref.empty()) {
-				continue;
-			}
-            if (kind == MediaKind::Anime)
-                results.append(filters.from, std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(*resource)));
-            else
-                results.append(filters.from, std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(*resource)));
-		}
-		results.total_count = results.results.size();
-		return results;
-	}
+    Result<PageResults<CatalogEntry>> build_mapped_page(
+        const boost::json::value& envelope, const GetFilters& filters, MediaKind kind) {
+	    PageResults<CatalogEntry> results;
+	    auto decoded = decode_response<kitsu::dto::MappedPage>(envelope, "Invalid Kitsu mapping collection");
+	    if (!decoded)
+		    return unexpected(std::move(decoded.error()));
+	    if (!decoded->included)
+		    return results;
+	    for (const auto& resource : *decoded->included) {
+		    if (resource.type != (kind == MediaKind::Anime ? "anime" : "manga"))
+			    continue;
+		    if (results.results.size() >= filters.limit)
+			    break;
+		    std::string ref = resource.id;
+		    if (ref.empty())
+			    return make_request_error(RequestErrorCode::UnexpectedResponse, "Missing Kitsu ID");
+		    if (kind == MediaKind::Anime)
+			    results.append(filters.from, std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(resource)));
+		    else
+			    results.append(filters.from, std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(resource)));
+	    }
+	    results.total_count = results.results.size();
+	    return results;
+    }
 
-	/// A media collection request with offset paging + sort applied.
-	GetRequest list_request(const RequestContext& context, const GetFilters& filters,
+    /// A media collection request with offset paging + sort applied.
+    GetRequest list_request(const RequestContext& context, const GetFilters& filters,
 	                        std::string_view default_sort, MediaKind kind) {
 		GetRequest request = { .url = fmt::format("{}/{}", context.base_url(), kind == MediaKind::Anime ? "anime" : "manga") };
 		const pageoff limit = clamp_limit(filters, max_page_limit, max_page_limit);
