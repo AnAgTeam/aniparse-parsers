@@ -95,3 +95,18 @@ TEST_CASE("AniList checks GraphQL errors before decoding partial data", "[anilis
     CHECK(decoded.error().message == "Rate limit exceeded");
     CHECK(boost::json::parse(decoded.error().body) == document);
 }
+
+TEST_CASE("AniList distinguishes absent and zero totals and scores", "[anilist][optional-metadata]") {
+    api::dto::Media media;
+    CHECK_FALSE(api::media_to_info(media).total_chapters);
+    CHECK_FALSE(api::anime_to_info(media).total_episodes);
+    CHECK_FALSE(api::media_to_info(media).common.rating);
+    media.chapters = decltype(media.chapters){0};
+    media.episodes = decltype(media.episodes){0};
+    media.averageScore = decltype(media.averageScore){0};
+    CHECK(api::media_to_info(media).total_chapters == 0);
+    CHECK(api::anime_to_info(media).total_episodes == 0);
+    const auto info = api::media_to_info(media);
+    REQUIRE(info.common.rating);
+    CHECK(info.common.rating->score() == 0);
+}

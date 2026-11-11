@@ -158,8 +158,8 @@ namespace {
 			    if (suggestion.label.empty()) {
 				    suggestion.label = suggestion.value;
 			    }
-			    if (std::int64_t count = item.post_count.value_or(0); count > 0) {
-				    suggestion.count = static_cast<long>(count);
+			    if (const auto& count = item.post_count; count && *count >= 0) {
+				    suggestion.count = static_cast<long>(*count);
 			    }
 			    suggestion.category = category_axis(item.category.value_or(0));
 			    suggestions.push_back(std::move(suggestion));

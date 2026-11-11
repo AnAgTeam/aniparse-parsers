@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/utility/Number.hpp"
 #include "aniparse/parsers/kitsu/detail/KitsuApi.hpp"
 #include "aniparse/utility/UrlPath.hpp"
 #include "aniparse/utility/Time.hpp"
@@ -172,9 +173,10 @@ Info make_info(const dto::Resource& resource, std::span<const Tolerant<dto::Reso
 	}
 
 	// averageRating is a 0-100 mean, delivered as a string.
+	constexpr int rating_scale = 100;
 	if (std::string rating = attributes->averageRating.value_or(""); !rating.empty()) {
-		if (double value = std::atof(rating.c_str()); value > 0.0) {
-			info.common.rating = Rating::from_score(value, 100);
+		if (auto value = number::parse<double>(rating); value && *value >= 0 && *value <= rating_scale) {
+			info.common.rating = Rating::from_score(*value, rating_scale);
 		}
 	}
 
@@ -183,8 +185,8 @@ Info make_info(const dto::Resource& resource, std::span<const Tolerant<dto::Reso
 		info.common.release_time = ModelDate{.time = *date, .precision = DatePrecision::Day};
 
 	if constexpr (std::is_same_v<Info, MangaInfo>) {
-		if (long chapters = static_cast<long>(attributes->chapterCount.value_or(0)); chapters > 0) {
-			info.total_chapters = chapters;
+		if (const auto& chapters = attributes->chapterCount; chapters && *chapters >= 0) {
+			info.total_chapters = *chapters;
 		}
 	}
 
@@ -220,8 +222,9 @@ AnimeInfo anime_to_preview(const dto::Resource& resource) { return make_preview<
 AnimeInfo anime_to_info(const dto::Resource& resource, std::span<const Tolerant<dto::Resource>> included) {
 	auto info         = make_info<AnimeInfo>(resource, included);
 	const auto* attrs = resource.attributes ? &*resource.attributes : nullptr;
-	if (auto count = (attrs ? attrs->episodeCount.value_or(0) : 0); count > 0)
-		info.total_episodes = count;
+	if (attrs && attrs->episodeCount && *attrs->episodeCount >= 0) {
+		info.total_episodes = *attrs->episodeCount;
+	}
 	if (auto minutes = (attrs ? attrs->episodeLength.value_or(0) : 0); minutes > 0)
 		info.episode_duration = std::chrono::minutes(minutes);
 	return info;

@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/utility/Number.hpp"
 #include "aniparse/parsers/gelbooru/GelbooruEngine.hpp"
 #include "aniparse/parsers/gelbooru/detail/GelbooruApi.hpp"
 #include "aniparse/runtime/DecodeResponse.hpp"
@@ -171,10 +172,10 @@ namespace {
 			    if (suggestion.label.empty()) {
 				    suggestion.label = suggestion.value;
 			    }
-			    // Gelbooru reports post_count as a STRING; parse it leniently.
+			    // Gelbooru reports post_count as a string; zero is a known count.
 			    if (std::string count = item.post_count.value_or(""); !count.empty()) {
-				    if (long parsed = std::atol(count.c_str()); parsed > 0) {
-					    suggestion.count = parsed;
+				    if (auto parsed = number::parse<long>(count); parsed && *parsed >= 0) {
+					    suggestion.count = *parsed;
 				    }
 			    }
 			    suggestion.category = category_axis(item.category.value_or(""));

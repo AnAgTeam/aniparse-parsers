@@ -92,3 +92,16 @@ LIVE_CORO_TEST_CASE("Gelbooru: live suggest shape", "[Gelbooru]") {
     auto context = profile->make_session(test_services(aniparse::test::make_live_client())).snapshot();
     co_await gelbooru_checks::assert_suggest_shape(context, "cat");
 }
+
+CORO_TEST_CASE("Gelbooru suggestions distinguish zero from invalid numeric text", "[Gelbooru][optional-metadata]") {
+    auto mock = make_mock(R"([{"value":"unknown"},{"value":"zero","post_count":"0"},{"value":"invalid","post_count":"12oops"},{"value":"overflow","post_count":"99999999999999999999999999999999"}])");
+    auto context = context_over<parsers::GelbooruParser>(mock);
+    GelbooruImagesGetter getter;
+    const auto result = co_await getter.suggest(context, "test", std::nullopt);
+    REQUIRE(result);
+    REQUIRE(result->size() == 4);
+    CHECK_FALSE((*result)[0].count);
+    CHECK((*result)[1].count == 0);
+    CHECK_FALSE((*result)[2].count);
+    CHECK_FALSE((*result)[3].count);
+}

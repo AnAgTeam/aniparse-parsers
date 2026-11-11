@@ -216,17 +216,17 @@ Info make_info(const dto::Media& media) {
     }
 
 	// averageScore is a 0-100 mean.
-	if (const auto score = media.averageScore.value_or(0); score > 0) {
-        constexpr int score_max = 100; // AniList averageScore scale.
-		info.common.rating = Rating::from_score(score, score_max);
+	constexpr int score_max = 100;
+	if (const auto& score = media.averageScore; score && *score >= 0 && *score <= score_max) {
+		info.common.rating = Rating::from_score(*score, score_max);
 	}
 
 	info.common.status = map_status(media.status.value_or(""));
 	info.common.release_time = release_date(media.startDate);
 
 	if constexpr (std::is_same_v<Info, MangaInfo>) {
-		if (const auto chapters = media.chapters.value_or(0); chapters > 0) {
-			info.total_chapters = chapters;
+		if (const auto& chapters = media.chapters; chapters && *chapters >= 0) {
+			info.total_chapters = *chapters;
 		}
 	}
 
@@ -241,7 +241,9 @@ MangaInfo media_to_info(const dto::Media& media) { return make_info<MangaInfo>(m
 AnimeInfo anime_to_preview(const dto::MediaPreview& media) { return make_preview<AnimeInfo>(media); }
 AnimeInfo anime_to_info(const dto::Media& media) {
     auto info = make_info<AnimeInfo>(media);
-    if (auto count = media.episodes.value_or(0); count > 0) info.total_episodes = count;
+    if (const auto& count = media.episodes; count && *count >= 0) {
+        info.total_episodes = *count;
+    }
     if (auto minutes = media.duration.value_or(0); minutes > 0)
         info.episode_duration = std::chrono::minutes(minutes);
     const auto year = media.seasonYear.value_or(0);

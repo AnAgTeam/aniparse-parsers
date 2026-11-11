@@ -98,3 +98,15 @@ LIVE_CORO_TEST_CASE("Danbooru: live suggest shape", "[Danbooru]") {
     auto context = profile->make_session(test_services(aniparse::test::make_live_client())).snapshot();
     co_await danbooru_checks::assert_suggest_shape(context, "cir");
 }
+
+CORO_TEST_CASE("Danbooru suggestions preserve zero without inventing missing counts", "[Danbooru][optional-metadata]") {
+    auto mock = make_mock(R"([{"value":"unknown"},{"value":"zero","post_count":0},{"value":"negative","post_count":-1}])");
+    auto context = context_over<parsers::DanbooruParser>(mock);
+    DanbooruImagesGetter getter;
+    const auto result = co_await getter.suggest(context, "test", std::nullopt);
+    REQUIRE(result);
+    REQUIRE(result->size() == 3);
+    CHECK_FALSE((*result)[0].count);
+    CHECK((*result)[1].count == 0);
+    CHECK_FALSE((*result)[2].count);
+}

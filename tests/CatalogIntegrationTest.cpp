@@ -285,3 +285,22 @@ CORO_TEST_CASE("Kitsu getter propagates model errors and honors the build conver
 	CHECK(metadata->results.front().item.manga->preview_info()->common.title.empty());
 #endif
 }
+
+TEST_CASE("Kitsu preserves zero metadata and rejects malformed scores", "[Kitsu][optional-metadata]") {
+    namespace api = aniparse::parsers::kitsu;
+    auto map = [](std::string_view text) {
+        return boost::json::value_to<api::dto::Resource>(boost::json::parse(text), nullptr);
+    };
+    const auto absent = map(R"({"id":"1","attributes":{}})");
+    CHECK_FALSE(api::media_to_info(absent).total_chapters);
+    CHECK_FALSE(api::anime_to_info(absent).total_episodes);
+    CHECK_FALSE(api::media_to_info(absent).common.rating);
+    const auto zero = map(R"({"id":"1","attributes":{"chapterCount":0,"episodeCount":0,"averageRating":"0"}})");
+    CHECK(api::media_to_info(zero).total_chapters == 0);
+    CHECK(api::anime_to_info(zero).total_episodes == 0);
+    const auto info = api::media_to_info(zero);
+    REQUIRE(info.common.rating);
+    CHECK(info.common.rating->score() == 0);
+    const auto invalid = map(R"({"id":"1","attributes":{"averageRating":"12oops"}})");
+    CHECK_FALSE(api::media_to_info(invalid).common.rating);
+}
