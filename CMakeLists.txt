@@ -6,6 +6,12 @@ option(ANIPARSE_PARSERS_BUILD_EXAMPLES "build examples, Default=ON" ON)
 option(ANIPARSE_PARSERS_BUILD_TESTS "build the parser test suite, Default=ON" ON)
 option(ANIPARSE_PARSERS_WITH_DEMO "build the self-contained demo source (embedded artwork), Default=ON" ON)
 
+# Seed the shared core policy before it is configured. An explicit cache setting
+# takes precedence, so these tests can also exercise production tolerance.
+if (ANIPARSE_PARSERS_BUILD_TESTS)
+	set(ANIPARSE_JSON_STRICT ON CACHE BOOL "reject malformed tolerant JSON fields")
+endif()
+
 # without this vcpkg won't try to install dependencies
 if (CMAKE_TOOLCHAIN_FILE MATCHES "vcpkg.cmake")
 	message(STATUS "Found vcpkg")
@@ -105,7 +111,7 @@ target_compile_options(aniparse-parsers PRIVATE
 
 # Opt-in MSVC static lifetime analysis (a separate, slow CI leg — not per-build).
 # The C++ Core Guidelines lifetime rules catch dangling views/pointers at compile
-# time (e.g. `std::string_view v = json::str(...)` -> C26815/C26449). Scoped to
+# time (e.g. a string_view bound to a temporary string -> C26815/C26449). Scoped to
 # our sources only (PRIVATE), system headers excluded, and the lifetime rules are
 # promoted to errors so a regression fails the build; the noisier style rules stay
 # non-fatal.

@@ -91,6 +91,8 @@ are `out/build/<preset-name>`.
 | `ANIPARSE_PARSERS_BUILD_TESTS` | `ON` | Build fixture tests and opt-in live checks |
 | `ANIPARSE_PARSERS_WITH_DEMO` | `ON` | Compile and register the offline Demo source and its artwork |
 | `ANIPARSE_PARSERS_ANALYZE` | `OFF` | Enable the MSVC static lifetime-analysis checks |
+| `ANIPARSE_JSON_DIAGNOSTICS` | `ON` | Include paths and type details in JSON conversion errors |
+| `ANIPARSE_JSON_STRICT` | `ON` with parser tests | Reject malformed tolerant fields; explicitly set `OFF` to test production tolerance |
 | `ANIPARSE_CURL_BACKEND` | `ON` | Build the core's curl HTTP backend |
 | `ANIPARSE_NSURLSESSION_BACKEND` | `OFF` | Build the core's Apple NSURLSession HTTP backend |
 
@@ -217,6 +219,9 @@ credential-dependent operations. To implement a source, start with the
 [parser-writing guide](docs/WRITING-A-PARSER.md), the core's
 [minimal manga parser](libaniparse/examples/example_manga_parser.cpp), and its
 [focused feature examples](libaniparse/examples/README.md).
+JSON sources use [typed response models](libaniparse/docs/json-models.md);
+[JSON validation builds](docs/LIVE-TESTS.md#json-validation-builds) apply strict
+checks and diagnostic paths inside the actual getter operations.
 
 ## License
 

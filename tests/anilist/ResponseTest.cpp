@@ -16,10 +16,12 @@ CORO_TEST_CASE("AniList getters inherit the JSON validation policy of the parser
     REQUIRE(entry);
     // load_info is compiled in the parser library; the test passes no JSON flags.
     auto info = co_await entry->manga->load_info(context);
-#if defined(ANIPARSE_JSON_CHECKS) && ANIPARSE_JSON_CHECKS
+#if defined(ANIPARSE_JSON_STRICT) && ANIPARSE_JSON_STRICT
     REQUIRE_FALSE(info);
     CHECK(info.error().code == RequestErrorCode::UnexpectedResponse);
+#if ANIPARSE_JSON_DIAGNOSTICS
     CHECK(info.error().message.find("$.data.Media.staff.edges[0].node.name.full") != std::string::npos);
+#endif
 #else
     REQUIRE(info);
     CHECK(info->id == "38");

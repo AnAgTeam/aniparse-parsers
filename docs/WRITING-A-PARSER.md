@@ -253,3 +253,29 @@ for a minimal copyable source. Add features separately using `example_auth.cpp`,
 `example_similar.cpp`.
 These examples run without network access; `examples/README.md` lists their targets.
 The core/model API is C++20; executable examples use C++23 for console printing.
+
+## 11. JSON responses
+
+For a remote JSON source, keep wire models beside its parser, usually in
+`detail/*Models.hpp`. Describe only the consumed fields with
+`BOOST_DESCRIBE_STRUCT`. Fetch through `context.request_json`, then call
+`decode_response<Model>` from `aniparse/runtime/DecodeResponse.hpp` once at the
+response boundary. Propagate its `RequestError`; mapping functions take the
+decoded model and produce shared domain values.
+
+Use ordinary fields for required data, `std::optional<T>` for absent/null values
+whose invalid type must fail, and `Tolerant<T>` for metadata whose conversion
+failure may be discarded. Keep identities, paging and reading/playback data
+required when the operation depends on them. Use owning strings and containers;
+derive borrowed ranges from the decoded model only while it remains alive.
+
+Source-specific encodings belong in `tag_invoke` converters that forward the full
+conversion context to nested conversions. Dynamic structures such as rich text
+can be rendered directly from the Boost.JSON DOM. Outgoing request construction
+remains separate from response decoding.
+
+The [core JSON guide](../libaniparse/docs/json-models.md) contains complete examples,
+field semantics and diagnostic details. See
+[JSON validation builds](LIVE-TESTS.md#json-validation-builds) for running the
+actual parser operations with `Strict + Diagnostics`. Keep the default context
+in parser code so those builds also check nested tolerant metadata.

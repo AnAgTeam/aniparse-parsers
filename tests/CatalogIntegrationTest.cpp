@@ -271,14 +271,16 @@ CORO_TEST_CASE("Kitsu getter propagates model errors and honors the build conver
 	auto invalid = co_await root->latest(context, {.limit = 1});
 	REQUIRE_FALSE(invalid.has_value());
 	CHECK(invalid.error().code == RequestErrorCode::UnexpectedResponse);
-#if ANIPARSE_JSON_CHECKS
+#if ANIPARSE_JSON_DIAGNOSTICS
 	CHECK(invalid.error().message.find("$.data[0].id") != std::string::npos);
 #endif
 	mock->response->body = R"({"data":[{"id":"38","attributes":{"canonicalTitle":42}}]})";
 	auto metadata        = co_await root->latest(context, {.limit = 1});
-#if ANIPARSE_JSON_CHECKS
+#if ANIPARSE_JSON_STRICT
 	REQUIRE_FALSE(metadata.has_value());
+#if ANIPARSE_JSON_DIAGNOSTICS
 	CHECK(metadata.error().message.find("$.data[0].attributes.canonicalTitle") != std::string::npos);
+#endif
 #else
 	REQUIRE(metadata);
 	REQUIRE(metadata->results.size() == 1);

@@ -23,3 +23,12 @@
   not justify choosing a browser UA in the parser. For browser-bound login sessions,
   the consumer must keep its login and request UA consistent. Do not add runtime
   filtering of consumer-provided browser UAs.
+
+- Decode JSON responses into source-local models with `decode_response<Model>`;
+  mapping functions consume those models. Use `std::optional<T>` for absent/null
+  fields and `Tolerant<T>` only where malformed metadata may be discarded. Keep
+  the default build context (diagnostics by default, plus strictness in fresh
+  test builds), and forward the full context from custom
+  `tag_invoke` converters to nested conversions. See the
+  [JSON model guide](libaniparse/docs/json-models.md) and
+  [validation builds](docs/LIVE-TESTS.md#json-validation-builds).

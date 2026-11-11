@@ -36,3 +36,36 @@ AniList and Kitsu metadata checks use `[AniList][metadata][network]` and
 relation, restore its handle and load that manga from the same source. AniList
 also checks a mixed text search. These checks use the same fresh transport and
 explicit opt-in as the image-source checks above.
+
+## JSON validation builds
+
+From the repository root, configure a separate build with the same toolchain and
+HTTP backend options as your normal build, adding:
+
+```sh
+cmake -S . -B build-json-checks \
+  -DANIPARSE_PARSERS_BUILD_TESTS=ON \
+  -DANIPARSE_PARSERS_BUILD_EXAMPLES=OFF \
+  -DANIPARSE_JSON_DIAGNOSTICS=ON \
+  -DANIPARSE_JSON_STRICT=ON
+cmake --build build-json-checks --target aniparse-parsers-tests
+ctest --test-dir build-json-checks -R '^aniparse-parsers-tests$' --output-on-failure
+```
+
+These are the defaults for a fresh parser-test build. The two independent options
+select `Strict + Diagnostics` for default `decode`/`decode_response` calls inside
+the parser library, including getter tests. Rebuild the core, parsers and tests
+together; macros defined only on a test executable cannot change a precompiled
+parser. In composition builds set the policy before adding the shared core.
+Explicit and cached choices take precedence over test defaults. Set
+`ANIPARSE_JSON_STRICT=OFF` to test production tolerance with diagnostics enabled.
+The options are independent of Debug/Release and do not enable network tests.
+Live checks remain an explicit opt-in through
+`ANIPARSE_TEST_LIVE`, using the executable from this build.
+
+Malformed `Tolerant<T>` values fail here, while missing/null values still pass.
+Assert important fixture fields explicitly to detect disappeared metadata. Test
+both production tolerance and strict failures for deliberately malformed input;
+pure conversion tests can pass `json::Diagnostics{}` for production behavior, or
+`nullptr` for tolerance without diagnostics. See the [JSON guide](../libaniparse/docs/json-models.md) for
+context forwarding, field semantics and diagnostic examples.
