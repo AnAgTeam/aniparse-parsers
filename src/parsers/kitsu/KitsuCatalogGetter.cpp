@@ -181,11 +181,8 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. Kitsu's load_search_capabilities is cheap (static
 	// sorts, no network), so this costs nothing extra.
-	auto support = co_await load_search_capabilities(context);
-	if (!support) {
-		co_return unexpected(std::move(support.error()));
-	}
-	if (auto errors = validate_query(*support, query, filters); !errors.empty()) {
+	auto support = (co_await load_search_capabilities(context)).value();
+	if (auto errors = validate_query(support, query, filters); !errors.empty()) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
 	}
@@ -210,11 +207,8 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 			own.url_params.add("filter[id]", *ids);
             own.url_params.add("page[offset]", std::to_string(filters.from));
 			own.url_params.add("page[limit]", std::to_string(clamp_limit(filters, max_page_limit, max_page_limit)));
-			auto looked_up = co_await context.request_json(own);
-			if (!looked_up) {
-				co_return unexpected(std::move(looked_up.error()));
-			}
-			co_return build_media_page(*looked_up, filters, kind);
+			auto looked_up = (co_await context.request_json(own)).value();
+			co_return build_media_page(looked_up, filters, kind);
 		}
 
 		GetRequest mapped = { .url = fmt::format("{}/mappings", context.base_url()) };
@@ -223,11 +217,8 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 		mapped.url_params.add("include", "item");
         mapped.url_params.add("page[offset]", std::to_string(filters.from));
 		mapped.url_params.add("page[limit]", std::to_string(clamp_limit(filters, max_page_limit, max_page_limit)));
-		auto looked_up = co_await context.request_json(mapped);
-		if (!looked_up) {
-			co_return unexpected(std::move(looked_up.error()));
-		}
-		co_return build_mapped_page(*looked_up, filters, kind);
+		auto looked_up = (co_await context.request_json(mapped)).value();
+		co_return build_mapped_page(looked_up, filters, kind);
 	}
 
 	GetRequest request = list_request(context, filters, "-userCount", kind);
@@ -235,11 +226,8 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 		request.url_params.add("filter[text]", query.query);
 	}
 
-	auto json_result = co_await context.request_json(request);
-	if (!json_result) {
-		co_return unexpected(std::move(json_result.error()));
-	}
-	co_return build_media_page(*json_result, filters, kind);
+	auto json_result = (co_await context.request_json(request)).value();
+	co_return build_media_page(json_result, filters, kind);
 }
 
 RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
@@ -253,11 +241,8 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
 
 	GetRequest request = list_request(context, filters, "-startDate", kind);
 
-	auto json_result = co_await context.request_json(request);
-	if (!json_result) {
-		co_return unexpected(std::move(json_result.error()));
-	}
-	co_return build_media_page(*json_result, filters, kind);
+	auto json_result = (co_await context.request_json(request)).value();
+	co_return build_media_page(json_result, filters, kind);
 }
 
 RequestTask<CatalogEntry> KitsuCatalogGetter::parse_entry_url(

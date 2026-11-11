@@ -236,11 +236,8 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. (load_search_capabilities fetches the genre catalog;
 	// a real deployment would cache it — see load_search_capabilities's note.)
-	auto support = co_await load_search_capabilities(context);
-	if (!support) {
-		co_return unexpected(std::move(support.error()));
-	}
-	if (auto errors = validate_query(*support, query, filters); !errors.empty()) {
+	auto support = (co_await load_search_capabilities(context)).value();
+	if (auto errors = validate_query(support, query, filters); !errors.empty()) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
 	}
@@ -292,11 +289,8 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 	    .url  = std::string(context.base_url()),
 	    .body = anilist::graphql_body(search_query, std::move(variables)),
 	};
-	auto json_result = co_await context.request_json(request);
-	if (!json_result) {
-		co_return unexpected(std::move(json_result.error()));
-	}
-    co_return build_media_page(*json_result, filters);
+	auto json_result = (co_await context.request_json(request)).value();
+    co_return build_media_page(json_result, filters);
 }
 
 RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
@@ -316,11 +310,8 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
 	    .url  = std::string(context.base_url()),
 	    .body = anilist::graphql_body(search_query, std::move(variables)),
 	};
-	auto json_result = co_await context.request_json(request);
-	if (!json_result) {
-		co_return unexpected(std::move(json_result.error()));
-	}
-    co_return build_media_page(*json_result, filters);
+	auto json_result = (co_await context.request_json(request)).value();
+    co_return build_media_page(json_result, filters);
 }
 
 RequestTask<CatalogEntry> AniListCatalogGetter::parse_entry_url(

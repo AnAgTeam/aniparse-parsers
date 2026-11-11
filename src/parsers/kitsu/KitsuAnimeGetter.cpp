@@ -13,9 +13,8 @@ AnimeGetterCapabilities KitsuAnimeGetter::capabilities() const noexcept { return
 std::optional<AnimeInfo> KitsuAnimeGetter::preview_info() const noexcept { return preview_; }
 
 RequestTask<AnimeInfo> KitsuAnimeGetter::load_info(RequestContext context) const {
-    auto response = co_await kitsu::load_media(std::move(context), ref_, MediaKind::Anime);
-    if (!response) co_return unexpected(std::move(response.error()));
-	co_return kitsu::anime_to_info(*response->data.item, response->included_resources());
+    auto response = (co_await kitsu::load_media(std::move(context), ref_, MediaKind::Anime)).value();
+	co_return kitsu::anime_to_info(*response.data.item, response.included_resources());
 }
 
 RequestTask<PageResults<RelatedWork>> KitsuAnimeGetter::load_related(

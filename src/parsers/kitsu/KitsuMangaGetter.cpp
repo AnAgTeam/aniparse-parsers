@@ -13,9 +13,8 @@ MangaGetterCapabilities KitsuMangaGetter::capabilities() const noexcept { return
 std::optional<MangaInfo> KitsuMangaGetter::preview_info() const noexcept { return preview_; }
 
 RequestTask<MangaInfo> KitsuMangaGetter::load_info(RequestContext context) const {
-    auto response = co_await kitsu::load_media(std::move(context), ref_, MediaKind::Manga);
-    if (!response) co_return unexpected(std::move(response.error()));
-	co_return kitsu::media_to_info(*response->data.item, response->included_resources());
+    auto response = (co_await kitsu::load_media(std::move(context), ref_, MediaKind::Manga)).value();
+	co_return kitsu::media_to_info(*response.data.item, response.included_resources());
 }
 
 RequestTask<PageResults<RelatedWork>> KitsuMangaGetter::load_related(

@@ -63,38 +63,30 @@ RequestTask<T> request_media(RequestContext context, int id, MediaKind kind,
         .url = std::string(context.base_url()),
         .body = graphql_body(query, {{"id", id}, {"type", kind == MediaKind::Anime ? "ANIME" : "MANGA"}}),
     };
-    auto response = co_await context.request_json(request);
-    if (!response) co_return unexpected(std::move(response.error()));
-    auto data = decode_response<dto::MediaData<T>>(*response);
-    if (!data) {
-        co_return unexpected(std::move(data.error()));
-    }
-    if (!data->Media) {
+    auto response = (co_await context.request_json(request)).value();
+    auto data = decode_response<dto::MediaData<T>>(response).value();
+    if (!data.Media) {
         co_return make_request_error(RequestErrorCode::NotFound, "AniList media not found");
     }
-    co_return std::move(*data->Media);
+    co_return std::move(*data.Media);
 }
 } // namespace
 
 RequestTask<dto::Media> load_media(RequestContext context, int id, MediaKind kind) {
-    auto media = co_await request_media<dto::Media>(std::move(context), id, kind, media_query);
-    if (!media) {
-        co_return unexpected(std::move(media.error()));
-    }
-    if (media->id != id) {
+    auto media = (co_await request_media<dto::Media>(std::move(context), id, kind, media_query)).value();
+    if (media.id != id) {
         co_return make_request_error(RequestErrorCode::UnexpectedResponse, "Unexpected AniList media ID");
     }
-    co_return std::move(*media);
+    co_return std::move(media);
 }
 
 RequestTask<PageResults<RelatedWork>> load_related(RequestContext context, int id,
                                                 MediaKind kind, GetFilters filters) {
     if (filters.from < 0 || filters.sort)
         co_return make_request_error(RequestErrorCode::InvalidArguments, "Unsupported relation offset or sort");
-    auto media = co_await request_media<dto::RelatedMedia>(std::move(context), id, kind, relations_query);
-    if (!media) co_return unexpected(std::move(media.error()));
+    auto media = (co_await request_media<dto::RelatedMedia>(std::move(context), id, kind, relations_query)).value();
     std::vector<RelatedWork> all;
-    for (const auto& edge : media->relations.edges) {
+    for (const auto& edge : media.relations.edges) {
         const auto& node = edge.node;
         const auto& type = node.type;
         const auto related_id = node.id;

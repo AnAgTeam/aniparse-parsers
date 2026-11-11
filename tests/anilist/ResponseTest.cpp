@@ -83,3 +83,22 @@ CORO_TEST_CASE("AniList distinguishes absent media from invalid identity and sch
     REQUIRE_FALSE(absent);
     CHECK(absent.error().code == RequestErrorCode::NotFound);
 }
+
+
+CORO_TEST_CASE("AniList value propagation preserves transport errors through metadata helpers", "[anilist][request-task]") {
+    parsers::AniListParser parser;
+    auto root = parser.make_catalog_getter("main");
+    auto entry = co_await root->from_serialized({.url = "38"}, MediaKind::Anime);
+    REQUIRE(entry);
+    for (const auto code : {RequestErrorCode::Cancelled, RequestErrorCode::RateLimited}) {
+        const RequestError expected{code, "upstream failure details", 429, "original diagnostic body"};
+        auto mock = std::make_shared<parsertest::CannedClientMock>(unexpected(expected));
+        auto context = parsertest::context_over<parsers::AniListParser>(mock);
+        auto result = co_await entry->anime->load_info(context);
+        REQUIRE_FALSE(result);
+        CHECK(result.error().code == expected.code);
+        CHECK(result.error().message == expected.message);
+        CHECK(result.error().http_status == expected.http_status);
+        CHECK(result.error().body == expected.body);
+    }
+}

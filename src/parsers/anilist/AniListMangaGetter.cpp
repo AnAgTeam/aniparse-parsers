@@ -13,9 +13,8 @@ MangaGetterCapabilities AniListMangaGetter::capabilities() const noexcept { retu
 std::optional<MangaInfo> AniListMangaGetter::preview_info() const noexcept { return preview_; }
 
 RequestTask<MangaInfo> AniListMangaGetter::load_info(RequestContext context) const {
-    auto response = co_await anilist::load_media(std::move(context), media_id_, MediaKind::Manga);
-    if (!response) co_return unexpected(std::move(response.error()));
-    co_return anilist::media_to_info(*response);
+    auto response = (co_await anilist::load_media(std::move(context), media_id_, MediaKind::Manga)).value();
+    co_return anilist::media_to_info(response);
 }
 
 RequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
