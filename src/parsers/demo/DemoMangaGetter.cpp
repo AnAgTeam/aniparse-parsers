@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/parsers/demo/DemoMangaGetter.hpp"
 #include "aniparse/parsers/demo/DemoData.hpp"
 
@@ -98,16 +99,13 @@ RequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::load_chapters(
 		co_return make_request_error(RequestErrorCode::NotFound, "demo title not found");
 	}
 	const auto& chapters = t->chapters;
-	for (pageoff i = filters.from; i < static_cast<pageoff>(chapters.size()); ++i) {
-		if (out.results.size() >= filters.limit) {
-			break;
-		}
+	for (pageoff i = offset_from(filters).value(); i < static_cast<pageoff>(chapters.size()); ++i) {
 		const DemoChapter& c = chapters[static_cast<std::size_t>(i)];
 		MangaChapterInfo info;
 		info.chapter = c.number;
 		info.id      = std::to_string(c.number);   // opaque handle, round-trips via ref()
 		info.name    = c.title;
-		out.append(filters.from, std::move(info));
+		out.results.push_back(std::move(info));
 	}
 	out.total_count = chapters.size();
 	co_return out;
@@ -119,13 +117,10 @@ RequestTask<PageResults<MangaPage>> DemoMangaGetter::load_chapter_pages(
 	// Every chapter serves the one drawn chapter the demo carries.
 	PageResults<MangaPage> out;
 	const auto& keys = chapter_page_keys();
-	for (pageoff i = filters.from; i < static_cast<pageoff>(keys.size()); ++i) {
-		if (out.results.size() >= filters.limit) {
-			break;
-		}
+	for (pageoff i = offset_from(filters).value(); i < static_cast<pageoff>(keys.size()); ++i) {
 		MangaPage page;
 		page.image = Image{ .variants = { ImageVariant{ .url = asset_url(keys[static_cast<std::size_t>(i)]) } }};
-		out.append(filters.from, std::move(page));
+		out.results.push_back(std::move(page));
 	}
 	out.total_count = keys.size();
 	co_return out;
@@ -135,7 +130,7 @@ RequestTask<PageResults<RelatedWork>> DemoMangaGetter::load_related(
     RequestContext /*context*/, GetFilters filters) const {
 	PageResults<RelatedWork> out;
 	const DemoTitle* t = find_by_id(id_);
-	if (!t || filters.from > 0) {   // the whole (small) list is one page
+	if (!t || offset_from(filters).value() > 0) {   // the whole (small) list is one page
 		co_return out;
 	}
 	for (const auto& r : t->related) {
@@ -153,7 +148,7 @@ RequestTask<PageResults<RelatedWork>> DemoMangaGetter::load_related(
 				break;
 			}
 		}
-		out.append(0, std::move(work));
+		out.results.push_back(std::move(work));
 	}
 	co_return out;
 }

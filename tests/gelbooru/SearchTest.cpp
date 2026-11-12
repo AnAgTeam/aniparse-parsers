@@ -37,30 +37,30 @@ CORO_TEST_CASE("gelbooru search maps the DAPI envelope into container getters", 
 	REQUIRE(page.has_value());
 
 	REQUIRE(page->results.size() == 2);
-	CHECK(page->results[0].offset == 0);
-	CHECK(page->results[1].offset == 1);
-	CHECK(page->next_offset == 2);
+
+
+	CHECK(page->next.has_value());
 
 	// The card the listing mapped, off the constructor — not info(), which goes back to the
 	// source. Against the canned mock that distinction was invisible here: Gelbooru's
 	// single_post() takes posts[0] of whatever it is handed, so a detail request answered
 	// with the LISTING still produced post 0 and this passed. It would have passed just as
 	// happily for results[1], reading post 0's data.
-	auto info0 = page->results[0].item->preview_info();
+	auto info0 = page->results[0]->preview_info();
 	REQUIRE(info0.has_value());
 	CHECK(info0->id == 8000001);
 	CHECK(info0->common.tags.size() == 6);
 
-	auto items0 = co_await page->results[0].item->items(context, GetFilters{});
+	auto items0 = co_await page->results[0]->items(context, GetFilters{});
 	REQUIRE(items0.has_value());
 	REQUIRE(items0->results.size() == 1);
-	CHECK(items0->results[0].item.kind == ImageItemKind::Still);
-	CHECK(items0->results[0].item.image.headers.get("Referer") == "https://gelbooru.com/");
+	CHECK(items0->results[0].kind == ImageItemKind::Still);
+	CHECK(items0->results[0].image.headers.get("Referer") == "https://gelbooru.com/");
 
-	auto items1 = co_await page->results[1].item->items(context, GetFilters{});
+	auto items1 = co_await page->results[1]->items(context, GetFilters{});
 	REQUIRE(items1.has_value());
 	REQUIRE(items1->results.size() == 1);
-	CHECK(items1->results[0].item.kind == ImageItemKind::Video);
+	CHECK(items1->results[0].kind == ImageItemKind::Video);
 }
 
 CORO_TEST_CASE("gelbooru search builds the DAPI post-index request", "[gelbooru]") {

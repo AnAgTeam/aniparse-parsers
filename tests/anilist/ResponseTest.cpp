@@ -54,10 +54,10 @@ CORO_TEST_CASE("AniList malformed pages fail rather than appearing empty or shif
     }
     auto mock = parsertest::make_mock(R"({"data":{"Page":{"media":[],"pageInfo":{"total":null}}}})");
     auto context = parsertest::context_over<parsers::AniListParser>(mock);
-    auto empty = co_await root->latest(context, {.from = 30});
+    auto empty = co_await root->latest(context, {.from = PagePosition{2, 30}});
     REQUIRE(empty);
     CHECK(empty->results.empty());
-    CHECK(empty->next_offset == 30);
+    CHECK_FALSE(empty->next);
 }
 
 CORO_TEST_CASE("AniList distinguishes absent media from invalid identity and schema", "[anilist][json-models]") {

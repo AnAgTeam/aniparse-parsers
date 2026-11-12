@@ -29,13 +29,13 @@ CORO_TEST_CASE("Kitsu native catalog preserves preview pagination and stored ide
     auto context = parser.make_profile("main")->make_session(test_services(mock)).snapshot();
     auto root = parser.make_catalog_getter("main");
     REQUIRE(root);
-    auto found = co_await root->search(context, {.query = "Fixture"}, {.from = 4, .limit = 1});
+    auto found = co_await root->search(context, {.query = "Fixture"}, {.from = OffsetPosition{4}, .limit = 1});
     REQUIRE(found);
     REQUIRE(found->results.size() == 1);
-    CHECK(found->results.front().offset == 4);
-    CHECK(found->next_offset == 5);
+
+    CHECK(found->next.has_value());
     CHECK(found->total_count == 17);
-    auto& entry = found->results.front().item;
+    auto& entry = found->results.front();
     REQUIRE(entry.manga);
     CHECK_FALSE(entry.anime);
     REQUIRE(entry.manga->preview_info());
@@ -59,7 +59,7 @@ CORO_TEST_CASE("Kitsu native catalog preserves preview pagination and stored ide
     mock->request = std::monostate{};
     CHECK_FALSE(parser.make_catalog_getter("unknown"));
     CHECK(std::holds_alternative<std::monostate>(mock->request));
-    auto latest = co_await root->latest(context, {.from = 4, .limit = 1});
+    auto latest = co_await root->latest(context, {.from = OffsetPosition{4}, .limit = 1});
     REQUIRE(latest);
     CHECK(latest->results.size() == 1);
 }
@@ -284,7 +284,7 @@ CORO_TEST_CASE("Kitsu getter propagates model errors and honors the build conver
 #else
 	REQUIRE(metadata);
 	REQUIRE(metadata->results.size() == 1);
-	CHECK(metadata->results.front().item.manga->preview_info()->common.title.empty());
+	CHECK(metadata->results.front().manga->preview_info()->common.title.empty());
 #endif
 }
 

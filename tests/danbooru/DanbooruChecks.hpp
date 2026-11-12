@@ -30,7 +30,7 @@ inline coro::task<void> assert_search_shape(aniparse::RequestContext context, st
 	SearchRequestQuery query;
 	query.query = std::move(tags);
 
-	auto page = co_await getter.search(context, query, GetFilters{ .from = 0, .limit = 3 });
+	auto page = co_await getter.search(context, query, GetFilters{ .limit = 3 });
 	REQUIRE(page.has_value());
 	CHECK_FALSE(page->results.empty());
 
@@ -39,17 +39,17 @@ inline coro::task<void> assert_search_shape(aniparse::RequestContext context, st
 	// carrying cards), and against a canned fixture it would ask for a post and be handed
 	// the listing again.
 	for (const auto& entry : page->results) {
-		auto card = entry.item->preview_info();
+		auto card = entry->preview_info();
 		REQUIRE(card.has_value());
 		CHECK_FALSE(card->common.title.empty());
 		CHECK_FALSE(card->common.tags.empty());
 	}
 
 	if (!page->results.empty()) {
-		auto media_page = co_await page->results.front().item->items(context, GetFilters{});
+		auto media_page = co_await page->results.front()->items(context, GetFilters{});
 		REQUIRE(media_page.has_value());
 		for (const auto& page_item : media_page->results) {
-			CHECK(page_item.item.image.variants.front().url.starts_with("http"));
+			CHECK(page_item.image.variants.front().url.starts_with("http"));
 		}
 	}
 }

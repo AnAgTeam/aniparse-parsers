@@ -48,38 +48,38 @@ CORO_TEST_CASE("search maps a posts page into container getters", "[danbooru]") 
 	// The page carries all three posts (still, video, banned) in order, each with
 	// its absolute offset, and reports the next offset past them.
 	REQUIRE(page->results.size() == 3);
-	CHECK(page->results[0].offset == 0);
-	CHECK(page->results[2].offset == 2);
-	CHECK(page->next_offset == 3);
+
+
+	CHECK(page->next.has_value());
 
 	// Post 0 (still): the card the listing already mapped, and a single still leaf. Both
 	// come from the constructor — preview_info() is the free, synchronous accessor, and
 	// asking info() here instead would send a detail request per hit (@see the separate
 	// info() test below, which is what covers that path).
-	auto info0 = page->results[0].item->preview_info();
+	auto info0 = page->results[0]->preview_info();
 	REQUIRE(info0.has_value());
 	CHECK(info0->id == 5000010);
 	CHECK(info0->common.title == "cirno (touhou_project)");
 	CHECK(info0->common.tags.size() == 9); // 1 artist + 1 copyright + 1 character + 1 meta + 5 general
-	auto items0 = co_await page->results[0].item->items(context, GetFilters{});
+	auto items0 = co_await page->results[0]->items(context, GetFilters{});
 	REQUIRE(items0.has_value());
 	REQUIRE(items0->results.size() == 1);
-	CHECK(items0->results[0].item.kind == ImageItemKind::Still);
+	CHECK(items0->results[0].kind == ImageItemKind::Still);
 
 	// Post 1 (webm): a single video leaf with a poster.
-	auto items1 = co_await page->results[1].item->items(context, GetFilters{});
+	auto items1 = co_await page->results[1]->items(context, GetFilters{});
 	REQUIRE(items1.has_value());
 	REQUIRE(items1->results.size() == 1);
-	CHECK(items1->results[0].item.kind == ImageItemKind::Video);
-	CHECK(items1->results[0].item.poster.has_value());
+	CHECK(items1->results[0].kind == ImageItemKind::Video);
+	CHECK(items1->results[0].poster.has_value());
 
 	// Post 2 (banned): metadata survives, but the null file_url yields no media leaf
 	// — the discriminating case that only shows up when the page loop runs for real.
-	auto info2 = page->results[2].item->preview_info();
+	auto info2 = page->results[2]->preview_info();
 	REQUIRE(info2.has_value());
 	CHECK(info2->id == 5000012);
 	CHECK(info2->common.title == "cirno (original)");
-	auto items2 = co_await page->results[2].item->items(context, GetFilters{});
+	auto items2 = co_await page->results[2]->items(context, GetFilters{});
 	REQUIRE(items2.has_value());
 	CHECK(items2->results.empty());
 }
@@ -110,13 +110,13 @@ CORO_TEST_CASE("info goes back to the source instead of answering from the card"
 	CHECK(mock->requests == 1);
 
 	// The card is the listing's, free.
-	auto card = page->results[0].item->preview_info();
+	auto card = page->results[0]->preview_info();
 	REQUIRE(card.has_value());
 	CHECK(card->id == 5000010);
 	CHECK(mock->requests == 1);
 
 	// info() fetches — and returns what the SOURCE said, not what the card said.
-	auto fresh = co_await page->results[0].item->load_info(context);
+	auto fresh = co_await page->results[0]->load_info(context);
 	REQUIRE(fresh.has_value());
 	CHECK(mock->requests == 2);
 	CHECK(fresh->id == 5000001);

@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/utility/Number.hpp"
 #include "aniparse/parsers/gelbooru/GelbooruEngine.hpp"
 #include "aniparse/parsers/gelbooru/detail/GelbooruApi.hpp"
@@ -75,13 +76,16 @@ namespace {
 			};
 		}
 
+        PagePosition listing_position(const GetFilters& filters) const override {
+            return sized_page(filters, default_limit, max_page_limit).value();
+        }
+
 		GetRequest list_request(std::string_view base, std::string tags,
 		                        const GetFilters& filters) const override {
-			const pageoff limit = std::min<pageoff>(
-			    filters.limit == page_no_limit ? default_limit : static_cast<pageoff>(filters.limit),
-			    max_page_limit);
-			// Gelbooru pages by 0-based pid: pid = from / limit.
-			const pageoff pid = limit > 0 ? filters.from / limit : 0;
+			const auto position = listing_position(filters);
+            const auto limit = *position.page_size;
+			// Convert the public one-based page to the API's zero-based pid.
+			const pageoff pid = position.number - 1;
 
 			if (filters.sort) {
 				if (std::optional<std::string> sort = gelbooru_sort(*filters.sort)) {

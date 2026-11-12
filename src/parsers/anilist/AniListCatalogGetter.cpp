@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/anilist/AniListCatalogGetter.hpp"
 #include "aniparse/parsers/anilist/AniListMangaGetter.hpp"
@@ -35,7 +36,7 @@ namespace {
 	/// stored library needs.
 	constexpr std::string_view search_query = R"(query ($type: MediaType, $search: String, $page: Int, $perPage: Int, $sort: [MediaSort], $genres: [String], $ids: [Int], $malIds: [Int]) {
   Page(page: $page, perPage: $perPage) {
-    pageInfo { total }
+    pageInfo { total hasNextPage }
     media(type: $type, search: $search, sort: $sort, genre_in: $genres, id_in: $ids, idMal_in: $malIds) {
       id
       idMal
@@ -146,23 +147,21 @@ namespace {
             }
         }
         PageResults<CatalogEntry> results;
-        results.next_offset = filters.from;
-        const OffsetPaging paging{.from = filters.from, .stride = per_page};
-        for (pageoff index = paging.skip(); index < static_cast<pageoff>(page.media.size()); ++index) {
-            if (results.results.size() >= filters.limit) {
-                break;
-            }
+
+        const auto paging = sized_page(filters, per_page, per_page).value();
+        for (std::size_t index = 0; index < page.media.size(); ++index) {
             const auto& item = page.media[static_cast<std::size_t>(index)];
             const auto id = static_cast<int>(item.id);
             if (item.type == "ANIME") {
-                results.append(filters.from, std::make_unique<AniListAnimeGetter>(id, anilist::anime_to_preview(item)));
+                results.results.push_back(std::make_unique<AniListAnimeGetter>(id, anilist::anime_to_preview(item)));
             } else {
-                results.append(filters.from, std::make_unique<AniListMangaGetter>(id, anilist::media_to_preview(item)));
+                results.results.push_back(std::make_unique<AniListMangaGetter>(id, anilist::media_to_preview(item)));
             }
         }
         if (page.pageInfo && page.pageInfo->total) {
             results.total_count = *page.pageInfo->total;
         }
+        if (page.pageInfo && page.pageInfo->hasNextPage ? *page.pageInfo->hasNextPage : !page.media.empty()) results.next = following_page(paging);
         return results;
     }
 } // namespace
@@ -232,7 +231,8 @@ CatalogLatestCapabilities AniListCatalogGetter::latest_capabilities_for() const 
 
 RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
     RequestContext context, SearchRequestQuery query, GetFilters filters) const {
-    if (filters.from < 0) co_return make_request_error(RequestErrorCode::InvalidArguments, "Negative media offset");
+    const auto validated_page = sized_page(filters, per_page, per_page).value();
+
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. (load_search_capabilities fetches the genre catalog;
 	// a real deployment would cache it — see load_search_capabilities's note.)
@@ -247,8 +247,8 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
         const auto& tokens = std::get<SelectionValue>(selected->second).included;
         if (!tokens.empty()) variables["type"] = tokens.front();
     }
-	variables["page"]    = OffsetPaging{ .from = filters.from, .stride = per_page }.page();
-	variables["perPage"] = per_page;
+	variables["page"]    = validated_page.number;
+	variables["perPage"] = *validated_page.page_size;
 	if (!query.query.empty()) {
 		variables["search"] = query.query;
 	}
@@ -295,15 +295,15 @@ RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::search_items(
 
 RequestTask<PageResults<CatalogEntry>> AniListCatalogGetter::latest_items(
     RequestContext context, GetFilters filters) const {
-    if (filters.from < 0) co_return make_request_error(RequestErrorCode::InvalidArguments, "Negative media offset");
+    const auto validated_page = sized_page(filters, per_page, per_page).value();
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,
 		                              describe_search_query_errors(errors));
 	}
 
 	boost::json::object variables;
-	variables["page"]    = OffsetPaging{ .from = filters.from, .stride = per_page }.page();
-	variables["perPage"] = per_page;
+	variables["page"]    = validated_page.number;
+	variables["perPage"] = *validated_page.page_size;
 	variables["sort"]    = boost::json::array{ boost::json::string("UPDATED_AT_DESC") };
 
 	PostRequest request = {

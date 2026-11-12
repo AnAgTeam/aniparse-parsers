@@ -57,11 +57,11 @@ CORO_TEST_CASE("AniList mixed search and latest retain each media kind", "[AniLi
     auto page = co_await root->search(context, {}, {});
     REQUIRE(page);
     REQUIRE(page->results.size() == 2);
-    CHECK(page->results[0].item.anime);
-    CHECK_FALSE(page->results[0].item.manga);
-    CHECK(page->results[1].item.manga);
-    CHECK_FALSE(page->results[1].item.anime);
-    CHECK(page->results[0].item.preview_info()->title == "Anime card");
+    CHECK(page->results[0].anime);
+    CHECK_FALSE(page->results[0].manga);
+    CHECK(page->results[1].manga);
+    CHECK_FALSE(page->results[1].anime);
+    CHECK(page->results[0].preview_info()->title == "Anime card");
     CHECK_FALSE(post_body(*mock).at("variables").as_object().contains("type"));
     for (const std::string token : {"ANIME", "MANGA"}) {
         SearchRequestQuery query{.filters = {{"media_type", SelectionValue{.included = {token}}}}};
@@ -73,11 +73,12 @@ CORO_TEST_CASE("AniList mixed search and latest retain each media kind", "[AniLi
         {.filters = {{"media_type", SelectionValue{.included = {"ANIME", "MANGA"}}}}}, {});
     REQUIRE_FALSE(invalid);
     CHECK(invalid.error().code == RequestErrorCode::InvalidArguments);
-    auto latest = co_await root->latest(context, {.from = 1, .limit = 1});
+    auto latest = co_await root->latest(context, {.from = PagePosition{1, 30}, .limit = 1});
     REQUIRE(latest);
-    REQUIRE(latest->results.size() == 1);
-    CHECK(latest->results[0].item.manga);
-    CHECK(latest->results[0].offset == 1);
+    REQUIRE(latest->results.size() == 2);
+    CHECK(latest->results[0].anime);
+    CHECK(latest->results[1].manga);
+
 }
 
 CORO_TEST_CASE("Metadata URLs and durable identities reopen both formats", "[AniList][Kitsu][metadata]") {
@@ -143,20 +144,20 @@ CORO_TEST_CASE("AniList anime detail and cross-media relations preserve identity
     REQUIRE(info->common.external_ids.size() == 1);
     CHECK(info->common.external_ids.front().kind == MediaKind::Anime);
     CHECK(post_body(*mock).at("variables").at("type").as_string() == "ANIME");
-    auto related = co_await entry->anime->load_related(context, {.from = 1, .limit = 1});
+    auto related = co_await entry->anime->load_related(context, {.from = OffsetPosition{1}, .limit = 1});
     REQUIRE(related);
     REQUIRE(related->results.size() == 1);
     CHECK(related->total_count == 2);
-    CHECK(related->next_offset == 2);
-    CHECK(related->results[0].offset == 1);
-    CHECK(related->results[0].item.relation == "sequel");
+    CHECK_FALSE(related->next);
+
+    CHECK(related->results[0].relation == "sequel");
     auto all = co_await entry->anime->load_related(context, {});
     REQUIRE(all);
     for (const auto& row : all->results) {
-        REQUIRE(row.item.handle);
-        auto reopened = co_await root->from_serialized(*row.item.handle, row.item.kind);
+        REQUIRE(row.handle);
+        auto reopened = co_await root->from_serialized(*row.handle, row.kind);
         REQUIRE(reopened);
-        CHECK(reopened->has(row.item.kind));
+        CHECK(reopened->has(row.kind));
     }
     auto manga = co_await root->from_serialized({.url = "40"}, MediaKind::Manga);
     REQUIRE(manga);
@@ -178,11 +179,11 @@ CORO_TEST_CASE("Kitsu anime catalog selects anime endpoints and foreign identity
     auto profile = parser.make_profile("main");
     auto context = profile->make_session(test_services(mock)).snapshot();
     auto root = parser.make_catalog_getter("anime");
-    auto page = co_await root->search(context, {.query = "Anime"}, {.from = 2, .limit = 1});
+    auto page = co_await root->search(context, {.query = "Anime"}, {.from = OffsetPosition{2}, .limit = 1});
     REQUIRE(page);
     REQUIRE(page->results.size() == 1);
-    CHECK(page->results[0].item.anime);
-    CHECK(page->results[0].item.preview_info()->title == "Anime");
+    CHECK(page->results[0].anime);
+    CHECK(page->results[0].preview_info()->title == "Anime");
     auto request = std::get<ConfiguredGetRequest>(mock->request).request;
     CHECK(request.url.ends_with("/anime"));
     CHECK(request.url_params.get("page[offset]") == "2");
@@ -191,8 +192,8 @@ CORO_TEST_CASE("Kitsu anime catalog selects anime endpoints and foreign identity
             {.filters = {{key, SelectionValue{.included = {"123"}}}}}, {});
         REQUIRE(mapped);
         REQUIRE(mapped->results.size() == 1);
-        REQUIRE(mapped->results[0].item.anime);
-        CHECK(mapped->results[0].item.preview_info()->title == "Mapped anime");
+        REQUIRE(mapped->results[0].anime);
+        CHECK(mapped->results[0].preview_info()->title == "Mapped anime");
         request = std::get<ConfiguredGetRequest>(mock->request).request;
         CHECK(request.url.ends_with("/mappings"));
         CHECK(request.url_params.get("filter[externalSite]") == (key == "mal_id" ? "myanimelist/anime" : "anilist/anime"));
@@ -219,24 +220,24 @@ CORO_TEST_CASE("Kitsu related handles cross catalogs without conflating equal ID
         auto root = parser.make_catalog_getter(kind == MediaKind::Anime ? "anime" : "main");
         auto entry = co_await root->from_serialized({.url = "38"}, kind);
         REQUIRE(entry);
-        auto related = kind == MediaKind::Anime ? co_await entry->anime->load_related(context, {.from = 3, .limit = 2})
-                                               : co_await entry->manga->load_related(context, {.from = 3, .limit = 2});
+        auto related = kind == MediaKind::Anime ? co_await entry->anime->load_related(context, {.from = OffsetPosition{3}, .limit = 2})
+                                               : co_await entry->manga->load_related(context, {.from = OffsetPosition{3}, .limit = 2});
         REQUIRE(related);
         REQUIRE(related->results.size() == 2);
-        CHECK(related->next_offset == 5);
+        CHECK(related->next.has_value());
         CHECK(related->total_count == 7);
-        CHECK(related->results[0].item.title == "Manga");
-        CHECK(related->results[1].item.title == "Anime");
-        CHECK(related->results[0].item.kind == MediaKind::Manga);
-        CHECK(related->results[1].item.kind == MediaKind::Anime);
+        CHECK(related->results[0].title == "Manga");
+        CHECK(related->results[1].title == "Anime");
+        CHECK(related->results[0].kind == MediaKind::Manga);
+        CHECK(related->results[1].kind == MediaKind::Anime);
         const auto& request = std::get<ConfiguredGetRequest>(mock->request).request;
         CHECK(request.url.ends_with(kind == MediaKind::Anime ? "/anime/38/media-relationships" : "/manga/38/media-relationships"));
         CHECK(request.url_params.get("page[offset]") == "3");
         for (const auto& row : related->results) {
-            REQUIRE(row.item.handle);
-            auto reopened = co_await root->from_serialized(*row.item.handle, row.item.kind);
+            REQUIRE(row.handle);
+            auto reopened = co_await root->from_serialized(*row.handle, row.kind);
             REQUIRE(reopened);
-            CHECK(reopened->has(row.item.kind));
+            CHECK(reopened->has(row.kind));
         }
     }
 }
@@ -282,9 +283,9 @@ LIVE_CORO_TEST_CASE("AniList live anime and manga relations reopen locally", "[A
     REQUIRE(related);
     bool manga_found = false;
     for (const auto& row : related->results) {
-        if (row.item.kind != MediaKind::Manga) continue;
-        REQUIRE(row.item.handle);
-        auto manga = co_await root->from_serialized(*row.item.handle, row.item.kind);
+        if (row.kind != MediaKind::Manga) continue;
+        REQUIRE(row.handle);
+        auto manga = co_await root->from_serialized(*row.handle, row.kind);
         REQUIRE(manga);
         auto manga_info = co_await manga->manga->load_info(context);
         REQUIRE(manga_info);
@@ -296,8 +297,8 @@ LIVE_CORO_TEST_CASE("AniList live anime and manga relations reopen locally", "[A
     REQUIRE(search);
     bool has_anime = false, has_manga = false;
     for (const auto& row : search->results) {
-        has_anime |= bool(row.item.anime);
-        has_manga |= bool(row.item.manga);
+        has_anime |= bool(row.anime);
+        has_manga |= bool(row.manga);
     }
     CHECK(has_anime);
     CHECK(has_manga);
@@ -307,7 +308,7 @@ LIVE_CORO_TEST_CASE("AniList live anime and manga relations reopen locally", "[A
         REQUIRE(filtered);
         REQUIRE_FALSE(filtered->results.empty());
         for (const auto& row : filtered->results)
-            CHECK(row.item.has(token == "ANIME" ? MediaKind::Anime : MediaKind::Manga));
+            CHECK(row.has(token == "ANIME" ? MediaKind::Anime : MediaKind::Manga));
     }
 }
 
@@ -328,10 +329,10 @@ LIVE_CORO_TEST_CASE("Kitsu live anime relations open source manga", "[Kitsu][met
     REQUIRE(related);
     bool manga_found = false;
     for (const auto& row : related->results) {
-        if (row.item.kind != MediaKind::Manga) continue;
-        REQUIRE(row.item.handle);
+        if (row.kind != MediaKind::Manga) continue;
+        REQUIRE(row.handle);
         auto manga_root = parser.make_catalog_getter("main");
-        auto manga = co_await manga_root->from_serialized(*row.item.handle, row.item.kind);
+        auto manga = co_await manga_root->from_serialized(*row.handle, row.kind);
         REQUIRE(manga);
         auto manga_info = co_await manga->manga->load_info(context);
         REQUIRE(manga_info);
@@ -360,7 +361,7 @@ CORO_TEST_CASE("Metadata getters reject malformed responses and propagate reques
         REQUIRE_FALSE(cancelled);
         CHECK(cancelled.error().code == RequestErrorCode::Cancelled);
         mock->request = std::monostate{};
-        auto negative = co_await root->search(context, {}, {.from = -1});
+        auto negative = co_await root->search(context, {}, {.from = OffsetPosition{static_cast<std::size_t>(-1)}});
         REQUIRE_FALSE(negative);
         CHECK(negative.error().code == RequestErrorCode::InvalidArguments);
         CHECK(std::holds_alternative<std::monostate>(mock->request));

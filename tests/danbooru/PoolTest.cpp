@@ -41,17 +41,17 @@ CORO_TEST_CASE("pool items page through the posts, skipping banned", "[danbooru]
 	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruPoolGetter getter(1234);
-	auto page = co_await getter.items(context, GetFilters{ .from = 0, .limit = 20 });
+	auto page = co_await getter.items(context, GetFilters{.limit = 20 });
 	REQUIRE(page.has_value());
 
 	// Three posts in the page; the banned one has no servable file -> two media items,
 	// each carrying its source offset; next_offset consumes the banned row too.
 	REQUIRE(page->results.size() == 2);
-	CHECK(page->results[0].offset == 0);
-	CHECK(page->results[0].item.kind == ImageItemKind::Still);
-	CHECK(page->results[1].offset == 1);
-	CHECK(page->results[1].item.kind == ImageItemKind::Video);
-	CHECK(page->next_offset == 3);
+
+	CHECK(page->results[0].kind == ImageItemKind::Still);
+
+	CHECK(page->results[1].kind == ImageItemKind::Video);
+	CHECK(page->next.has_value());
 }
 
 CORO_TEST_CASE("pool items build the ordpool request with paging", "[danbooru]") {
@@ -59,7 +59,7 @@ CORO_TEST_CASE("pool items build the ordpool request with paging", "[danbooru]")
 	RequestContext context = context_over<parsers::DanbooruParser>(mock);
 
 	DanbooruPoolGetter getter(1234);
-	auto page = co_await getter.items(context, GetFilters{ .from = 40, .limit = 20 });
+	auto page = co_await getter.items(context, GetFilters{.from = PagePosition{3, 20}, .limit = 20 });
 	REQUIRE(page.has_value());
 
 	const auto* configured = std::get_if<ConfiguredGetRequest>(&mock->request);
@@ -71,5 +71,5 @@ CORO_TEST_CASE("pool items build the ordpool request with paging", "[danbooru]")
 	CHECK(req.url_params.get("page") == "3");            // from 40 / limit 20 + 1
 	CHECK(req.url_params.get("limit") == "20");
 	// Offsets are absolute from `from`, not page-local.
-	CHECK(page->results[0].offset == 40);
+
 }

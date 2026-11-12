@@ -75,11 +75,13 @@ its protected hooks (`search_items`, `latest_items`, `load_search_capabilities_f
 operations the catalog provides. Consumers call the public facade methods.
 Implement restoration for every durable identity the item getters emit.
 
-**Pagination is uniform.** Every listing returns `PageResults<T>` and uses
-`results.append(filters.from, item)` — which stamps each item's offset and advances
-`next_offset` for you. Honour `filters.from` / `filters.limit`; an empty page is the
-end-of-listing signal (there is no "has more" flag). See `page_of()` in
-`DemoCatalogGetter.cpp`.
+**Pagination uses native positions.** Every listing returns `PageResults<T>`.
+Append entries to `results` without per-row offsets. `GetFilters::from` is an
+optional `OffsetPosition`, one-based `PagePosition`, or source-owned
+`CursorPosition`. `limit` is a size hint; never truncate a fetched source batch.
+A page's explicit `page_size` is part of its address and overrides the hint;
+absent size means source-owned boundaries. Return `next`, or leave it absent at
+the end. Empty filtered batches can continue. See the [core pagination guide](../libaniparse/docs/pagination.md).
 
 **The search vocabulary.** `load_search_capabilities()` returns a `SearchCapabilities`
 declaring the filters/sorts the source accepts; `search()` reads them back off the
@@ -244,8 +246,8 @@ endpoint settings. A relation's external IDs are not the original work's identit
 `reason` empty when the source supplies no explanation; do not infer one from tags
 or ratings. The reason describes this recommendation, not the destination work's
 metadata or serialized identity. Keep the getter alive while awaiting its methods.
-Consumers read `page.results[i].item.getter` and `page.results[i].item.reason`.
-Use `next_offset` for the next request; an empty page ends the listing.
+Consumers read `page.results[i].getter` and `page.results[i].reason`.
+Pass `next` back as `GetFilters::from`; absent `next` ends the listing, even when the last batch contains rows. See the [core pagination guide](../libaniparse/docs/pagination.md).
 
 Start with the core's `examples/example_manga_parser.cpp` and `ExampleManga.hpp`
 for a minimal copyable source. Add features separately using `example_auth.cpp`,
@@ -279,3 +281,27 @@ field semantics and diagnostic details. See
 [JSON validation builds](LIVE-TESTS.md#json-validation-builds) for running the
 actual parser operations with `Strict + Diagnostics`. Keep the default context
 in parser code so those builds also check nested tolerant metadata.
+
+## 12. Validating listing requests
+
+`limit` must be positive. `page_no_limit` means no size preference, not an
+instruction to fetch every page. `source_page` preserves source-owned page
+boundaries; `sized_page` uses the hint only at traversal start and validates
+an explicit page size without clamping it. `offset_from` validates direct
+element addresses. `clamp_limit` only computes a request size; it does not
+validate zero limits or authorize truncating a response.
+
+Validate before network or cache access, and reuse the returned position:
+
+```cpp
+const auto page = source_page(filters).value();
+// Use page.number for the request and page for continuation.
+```
+
+Inside `RequestTask`, failed `Result::value()` access becomes the task's error.
+To handle a failure locally, keep the `Result`, check it, then use its value
+or error. `operator*` is not a substitute for checked `.value()` access.
+A parser may instead inspect `filters.from` with `std::get_if` after checking
+that the optional is present. It then owns validation of the position kind,
+its fields and the positive limit; an unsupported continuation must not
+silently restart traversal.

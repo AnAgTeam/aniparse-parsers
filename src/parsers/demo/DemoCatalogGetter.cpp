@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/demo/DemoCatalogGetter.hpp"
 #include "aniparse/parsers/demo/DemoMangaGetter.hpp"
@@ -81,18 +82,20 @@ void sort_titles(std::vector<const DemoTitle*>& items, const std::optional<SortO
 }
 
 /// Sort + page a working set into ready getters. Pagination is uniform with
-/// latest/search: honour filters.from / filters.limit and advance next_offset.
+/// Local data supports direct offsets and explicit continuation.
 PageResults<CatalogEntry> page_of(
     std::vector<const DemoTitle*> items, const GetFilters& filters) {
+    const auto validated_offset = offset_from(filters).value();
 	sort_titles(items, filters.sort);
 	PageResults<CatalogEntry> out;
-	for (pageoff i = filters.from; i < static_cast<pageoff>(items.size()); ++i) {
+	for (pageoff i = validated_offset; i < static_cast<pageoff>(items.size()); ++i) {
 		if (out.results.size() >= filters.limit) {
 			break;
 		}
-		out.append(filters.from, getter_for(*items[static_cast<std::size_t>(i)]));
+		out.results.push_back(getter_for(*items[static_cast<std::size_t>(i)]));
 	}
 	out.total_count = items.size();
+    finish_offset(out, validated_offset, out.results.size(), static_cast<std::size_t>(validated_offset) + out.results.size() < items.size());
 	return out;
 }
 

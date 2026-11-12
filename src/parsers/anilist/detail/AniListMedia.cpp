@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2026 Toilettrauma
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/parsers/anilist/detail/AniListMedia.hpp"
 #include <cctype>
 #include <limits>
@@ -82,7 +83,9 @@ RequestTask<dto::Media> load_media(RequestContext context, int id, MediaKind kin
 
 RequestTask<PageResults<RelatedWork>> load_related(RequestContext context, int id,
                                                 MediaKind kind, GetFilters filters) {
-    if (filters.from < 0 || filters.sort)
+    const auto validated_offset = offset_from(filters).value();
+
+    if (filters.sort)
         co_return make_request_error(RequestErrorCode::InvalidArguments, "Unsupported relation offset or sort");
     auto media = (co_await request_media<dto::RelatedMedia>(std::move(context), id, kind, relations_query)).value();
     std::vector<RelatedWork> all;
@@ -110,9 +113,9 @@ RequestTask<PageResults<RelatedWork>> load_related(RequestContext context, int i
     }
     PageResults<RelatedWork> page;
     page.total_count = all.size();
-    page.next_offset = filters.from;
-    for (pageoff i = filters.from; i < static_cast<pageoff>(all.size()) && page.results.size() < filters.limit; ++i)
-        page.append(filters.from, std::move(all[i]));
+
+    for (pageoff i = validated_offset; i < static_cast<pageoff>(all.size()); ++i)
+        page.results.push_back(std::move(all[i]));
     co_return page;
 }
 } // namespace aniparse::parsers::anilist

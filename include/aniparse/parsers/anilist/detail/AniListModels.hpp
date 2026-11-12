@@ -96,8 +96,9 @@ BOOST_DESCRIBE_STRUCT(Media, (MediaPreview),
 struct PageInfo {
     // An unknown total is allowed, a malformed/negative total is not.
     std::optional<std::size_t> total;
+    std::optional<bool> hasNextPage;
 };
-BOOST_DESCRIBE_STRUCT(PageInfo, (), (total))
+BOOST_DESCRIBE_STRUCT(PageInfo, (), (total, hasNextPage))
 
 struct MediaPage {
     std::vector<MediaCard> media;

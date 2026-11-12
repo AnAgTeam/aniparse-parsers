@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuCatalogGetter.hpp"
 #include "aniparse/parsers/kitsu/KitsuMangaGetter.hpp"
@@ -53,17 +54,16 @@ namespace {
 	    if (!decoded)
 		    return unexpected(std::move(decoded.error()));
 	    for (const auto& resource : decoded->data) {
-		    if (results.results.size() >= filters.limit)
-			    break;
 		    std::string ref = resource.id;
 		    if (ref.empty())
 			    return make_request_error(RequestErrorCode::UnexpectedResponse, "Missing Kitsu ID");
 		    if (kind == MediaKind::Anime)
-			    results.append(filters.from, std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(resource)));
+			    results.results.push_back(std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(resource)));
 		    else
-			    results.append(filters.from, std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(resource)));
+			    results.results.push_back(std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(resource)));
 	    }
-	    results.total_count = decoded->meta ? decoded->meta->count.value_or(0) : 0;
+	    if (decoded->meta) results.total_count = decoded->meta->count;
+        finish_offset(results, offset_from(filters).value(), decoded->data.size(), !decoded->data.empty());
 	    return results;
     }
 
@@ -118,17 +118,15 @@ namespace {
 	    for (const auto& resource : *decoded->included) {
 		    if (resource.type != (kind == MediaKind::Anime ? "anime" : "manga"))
 			    continue;
-		    if (results.results.size() >= filters.limit)
-			    break;
 		    std::string ref = resource.id;
 		    if (ref.empty())
 			    return make_request_error(RequestErrorCode::UnexpectedResponse, "Missing Kitsu ID");
 		    if (kind == MediaKind::Anime)
-			    results.append(filters.from, std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(resource)));
+			    results.results.push_back(std::make_unique<KitsuAnimeGetter>(std::move(ref), kitsu::anime_to_preview(resource)));
 		    else
-			    results.append(filters.from, std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(resource)));
+			    results.results.push_back(std::make_unique<KitsuMangaGetter>(std::move(ref), kitsu::media_to_preview(resource)));
 	    }
-	    results.total_count = results.results.size();
+	    finish_offset(results, offset_from(filters).value(), decoded->included->size(), !decoded->included->empty());
 	    return results;
     }
 
@@ -138,7 +136,7 @@ namespace {
 		GetRequest request = { .url = fmt::format("{}/{}", context.base_url(), kind == MediaKind::Anime ? "anime" : "manga") };
 		const pageoff limit = clamp_limit(filters, max_page_limit, max_page_limit);
 		request.url_params.add("page[limit]",  std::to_string(limit));
-		request.url_params.add("page[offset]", std::to_string(filters.from));
+		request.url_params.add("page[offset]", std::to_string(offset_from(filters).value()));
 		std::string sort{ default_sort };
 		if (filters.sort) {
 			if (std::optional<std::string> mapped = kitsu_sort(*filters.sort)) {
@@ -176,7 +174,8 @@ CatalogLatestCapabilities KitsuCatalogGetter::latest_capabilities_for() const no
 
 RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
     RequestContext context, SearchRequestQuery query, GetFilters filters) const {
-    if (filters.from < 0) co_return make_request_error(RequestErrorCode::InvalidArguments, "Negative media offset");
+    const auto validated_offset = offset_from(filters).value();
+
     const auto kind = info().kinds.has(catalog_kinds::anime) ? MediaKind::Anime : MediaKind::Manga;
 	// Reject an unsupported filter/sort up front with a typed error, rather than
 	// letting the API silently drop it. Kitsu's load_search_capabilities is cheap (static
@@ -205,7 +204,7 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 		if (site.empty()) { // kitsu_id — our own vocabulary
 			GetRequest own = { .url = fmt::format("{}/{}", context.base_url(), kind == MediaKind::Anime ? "anime" : "manga") };
 			own.url_params.add("filter[id]", *ids);
-            own.url_params.add("page[offset]", std::to_string(filters.from));
+            own.url_params.add("page[offset]", std::to_string(validated_offset));
 			own.url_params.add("page[limit]", std::to_string(clamp_limit(filters, max_page_limit, max_page_limit)));
 			auto looked_up = (co_await context.request_json(own)).value();
 			co_return build_media_page(looked_up, filters, kind);
@@ -215,7 +214,7 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 		mapped.url_params.add("filter[externalSite]", std::string(site));
 		mapped.url_params.add("filter[externalId]", *ids);
 		mapped.url_params.add("include", "item");
-        mapped.url_params.add("page[offset]", std::to_string(filters.from));
+        mapped.url_params.add("page[offset]", std::to_string(validated_offset));
 		mapped.url_params.add("page[limit]", std::to_string(clamp_limit(filters, max_page_limit, max_page_limit)));
 		auto looked_up = (co_await context.request_json(mapped)).value();
 		co_return build_mapped_page(looked_up, filters, kind);
@@ -232,7 +231,7 @@ RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::search_items(
 
 RequestTask<PageResults<CatalogEntry>> KitsuCatalogGetter::latest_items(
     RequestContext context, GetFilters filters) const {
-    if (filters.from < 0) co_return make_request_error(RequestErrorCode::InvalidArguments, "Negative media offset");
+    (void)offset_from(filters).value();
     const auto kind = info().kinds.has(catalog_kinds::anime) ? MediaKind::Anime : MediaKind::Manga;
 	if (auto errors = validate_latest_filters(filters); !errors.empty()) {
 		co_return make_request_error(RequestErrorCode::InvalidArguments,

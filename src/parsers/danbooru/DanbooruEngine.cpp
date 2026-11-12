@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/parsers/danbooru/DanbooruEngine.hpp"
 #include "aniparse/parsers/danbooru/detail/DanbooruApi.hpp"
 #include "aniparse/runtime/DecodeResponse.hpp"
@@ -72,12 +73,16 @@ namespace {
 			};
 		}
 
+        PagePosition listing_position(const GetFilters& filters) const override {
+            return sized_page(filters, default_limit, max_page_limit).value();
+        }
+
 		GetRequest list_request(std::string_view base, std::string tags,
 		                        const GetFilters& filters) const override {
-			const pageoff limit = clamp_limit(filters, max_page_limit, default_limit);
-			// GetFilters::from is a 0-based item offset; Danbooru pages by 1-based page
-			// number (deep paging past page 1000 is API-capped).
-			const OffsetPaging paging{ .from = filters.from, .want = limit, .stride = limit };
+			const auto position = listing_position(filters);
+            const auto limit = *position.page_size;
+			// Preserve the exact size of the one-based page address.
+
 
 			if (filters.sort) {
 				if (std::optional<std::string> order = danbooru_order(*filters.sort)) {
@@ -92,7 +97,7 @@ namespace {
 			if (!tags.empty()) {
 				request.url_params.add("tags", std::move(tags));
 			}
-			request.url_params.add("page",  std::to_string(paging.page()));
+			request.url_params.add("page",  std::to_string(position.number));
 			request.url_params.add("limit", std::to_string(limit));
 			return request;
 		}
@@ -190,11 +195,10 @@ namespace {
 
 	    GetRequest pool_items_request(std::string_view base, ImageContainerID id,
 	                                  const GetFilters& filters) const override {
-		    const pageoff limit = std::min<pageoff>(
-			    filters.limit == page_no_limit ? default_limit : static_cast<pageoff>(filters.limit),
-			    max_page_limit);
-			// GetFilters::from is a 0-based item offset; Danbooru pages by 1-based page.
-			const pageoff page = limit > 0 ? filters.from / limit + 1 : 1;
+		    const auto position = listing_position(filters);
+            const auto limit = *position.page_size;
+			// Pool listings use the same exact page address as post listings.
+			const pageoff page = position.number;
 
 			// `ordpool:{id}` returns the pool's posts in pool order, paged like any listing.
 			GetRequest request = { .url = fmt::format("{}/posts.json", base) };
