@@ -22,6 +22,7 @@ add_executable(aniparse-parsers-tests
 	"anilist/ResponseTest.cpp"
 	"CatalogIntegrationTest.cpp"
 	"MetadataCatalogTest.cpp"
+    "ParserArtworkTest.cpp"
 )
 
 set_property(TARGET aniparse-parsers-tests PROPERTY CXX_STANDARD 23)
@@ -42,3 +43,9 @@ if(ANIPARSE_PARSERS_WITH_DEMO)
 	target_compile_definitions(aniparse-parsers-tests PRIVATE ANIPARSE_TEST_WITH_DEMO=1)
 	target_sources(aniparse-parsers-tests PRIVATE "EmbeddedImagesTest.cpp")
 endif()
+
+configure_file(ArtworkCompileTest.cmake.in artwork-compile.cmake.in @ONLY)
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/artwork-compile-$<CONFIG>.cmake"
+    INPUT "${CMAKE_CURRENT_BINARY_DIR}/artwork-compile.cmake.in")
+add_test(NAME aniparse-artwork-compile
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_BINARY_DIR}/artwork-compile-$<CONFIG>.cmake")

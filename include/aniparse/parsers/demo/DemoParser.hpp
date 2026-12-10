@@ -5,7 +5,8 @@
  */
 #pragma once
 #include "aniparse/catalog/CatalogRootGetter.hpp"
-#include "aniparse/source/Parser.hpp"
+#include "aniparse/source/ParserDeclaration.hpp"
+#include "aniparse/parsers/demo/DemoCatalogGetter.hpp"
 
 namespace aniparse::parsers::demo {
 
@@ -20,26 +21,38 @@ namespace aniparse::parsers::demo {
  * are served from embedded bytes by the demo asset client. @see DemoData,
  * @see DemoAssetClient
  */
-class DemoParser : public Parser {
+class DemoParser : public DeclaredParser<DemoParser> {
 public:
-	ParserInfo info() const override;
-	std::string identifier() const override;
-	void emplace_domains(EmplaceDomainsSink& sink) const override;
-	/**
-	 * @copydoc aniparse::Parser::suggest_catalog
-	 */
-	std::optional<std::string> suggest_catalog(const ParsedUrl& url) const override;
-	/**
-	 * @copydoc Parser::catalogs
-	 */
-	std::vector<CatalogInfo> catalog_descriptors() const override;
-protected:
-    /** @copydoc Parser::make_profile_impl */
-    std::unique_ptr<ParserProfile> make_profile_impl(ProfileInfo info) const override;
-	/**
-	 * @copydoc Parser::make_catalog_getter_impl
-	 */
-	std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo catalog) const override;
+    inline static constexpr ProfileMetadata profile{
+        .id = "main",
+        .name = "Default",
+        .domains = {"asagao.demo"},
+        .canonical_base_url = "https://asagao.demo",
+    };
+    inline static constexpr auto declaration = make_parser_decl(
+        ParserMetadata{
+            .id = "Demo",
+            .name = "Асагао (демо)",
+            .primary_language = "ru",
+        },
+        std::array{make_profile_decl<ParserProfile>(profile)},
+        std::array{
+            make_catalog_decl<DemoCatalogGetter>(CatalogMetadata{
+                .id = "main",
+                .name = "Асагао (демо)",
+                .profile_id = "main",
+                .kinds = catalog_kinds::manga,
+                .capabilities = {
+                    .reading = true,
+                    .flags = capabilities_flags::supports_suggestions,
+                },
+            }),
+        });
+
+    /**
+     * @copydoc aniparse::Parser::suggest_catalog
+     */
+    std::optional<std::string> suggest_catalog(const ParsedUrl& url) const override;
 };
 
 } // namespace aniparse::parsers::demo

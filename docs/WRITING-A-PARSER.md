@@ -8,7 +8,21 @@ its data is a static catalog and its images are embedded in the library. So it i
 also the reference for two seams — serving bytes without the network, and getting a
 parser into a build — and a deterministic fixture for interface tests.
 
-Read it top-down: `DemoParser` → `DemoCatalogGetter` → `DemoMangaGetter`.
+**Keep in mind.** Parser, catalog and title IDs are persisted, so preserve existing
+IDs and support previously serialized getters. Keep account state in the session
+and resolve request origins through the operation's context. A member coroutine
+borrows its getter or profile until the task completes or is destroyed.
+
+## Contents
+
+| Task | Sections |
+|---|---|
+| Add a source | [Roles](#1-the-four-roles) · [Parser declaration](#2-the-parser--demoparser) · [Declarative prototype](#13-declarative-parser-prototype) |
+| Implement browsing or title operations | [Catalog root](#3-the-root-getter--democataloggetter) · [Title getter](#4-the-title-getter--demomangagetter) · [Listing validation](#12-validating-listing-requests) |
+| Decode a response or report a failure | [JSON models and error envelopes](#11-json-responses) · [Values and errors](#5-returning-values-and-errors) |
+| Change request or getter lifetimes | [Profiles, ownership and cancellation](#9-profiles-ownership-and-cancellation) |
+| Restore a getter or link related titles | [Durable identity and related works](#10-durable-identity-and-related-works) |
+| Bundle and test a source | [Embedded images](#6-images-without-a-network--the-asset-client-seam) · [Build registration](#7-getting-a-parser-into-a-build) · [Demo fixture](#8-it-doubles-as-a-test-fixture) |
 
 ---
 
@@ -266,6 +280,15 @@ For a remote JSON source, keep wire models beside its parser, usually in
 response boundary. Propagate its `RequestError`; mapping functions take the
 decoded model and produce shared domain values.
 
+When several endpoints share an API status or error envelope, prefer a thin
+parser-local `decode_response<T>` wrapper. Have it call a named check that takes
+the document and conversion context and returns `Result<void>`. Propagate a
+failed check immediately, since an error response may omit required payload
+fields. On success, decode the requested model with the same context.
+Keeping the check independent of `T` lets every model share its status parsing
+and error construction. Getters only need to name the model they expect. See
+[AniList's GraphQL decoder](../include/aniparse/parsers/anilist/detail/AniListApi.hpp).
+
 Use ordinary fields for required data, `std::optional<T>` for absent/null values
 whose invalid type must fail, and `Tolerant<T>` for metadata whose conversion
 failure may be discarded. Keep identities, paging and reading/playback data
@@ -306,3 +329,14 @@ A parser may instead inspect `filters.from` with `std::get_if` after checking
 that the optional is present. It then owns validation of the position kind,
 its fields and the positive limit; an unsupported continuation must not
 silently restart traversal.
+
+## 13. Declarative parser prototype
+
+Demo and Kitsu use `DeclaredParser<ConcreteParser>` with an inline static
+constexpr declaration. The adapter supplies identity, metadata, domains and
+factories; the source implements routing and getter/profile behavior.
+`make_parser_decl` checks IDs and profile references at compile time. The same
+getter type can implement several catalog declarations sharing one profile.
+See [declarations and lifetime rules](../libaniparse/docs/parser-declarations.md)
+before using borrowed strings or address arrays. The traditional Parser API
+remains available while this prototype is evaluated.

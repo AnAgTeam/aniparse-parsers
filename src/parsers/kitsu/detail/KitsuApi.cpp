@@ -105,16 +105,7 @@ AiredStatus map_status(std::string_view status) {
 
 } // namespace
 
-std::span<const std::string_view> api_hosts() {
-	using namespace std::string_view_literals;
-	// kitsu.io primary, kitsu.app fallback (verified live; the brand migrated to
-	// kitsu.app). A live catalog override can reorder/replace them.
-	static constexpr std::array hosts = {
-	    "https://kitsu.io/api/edge"sv,
-	    "https://kitsu.app/api/edge"sv,
-	};
-	return hosts;
-}
+
 
 std::optional<std::string> extract_ref(std::string_view path) {
 	if (!path.starts_with("/manga/") && !path.starts_with("/anime/")) return std::nullopt;

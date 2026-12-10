@@ -1,5 +1,10 @@
 # Parser development notes
 
+[Writing a parser](docs/WRITING-A-PARSER.md) opens with shared rules and a
+task-based contents table. For a focused change, follow the matching link.
+When changing a shared contract, read its full section, including the caller
+and ownership requirements, before editing.
+
 - `MangaInfo::id` and `AnimeInfo::id` are opaque string keys. Choose the most
   stable source identity available: preserve numeric IDs as decimal text, prefer
   immutable keys over title-derived slugs, and use a slug when it is the source's

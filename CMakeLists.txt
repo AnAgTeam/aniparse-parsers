@@ -66,6 +66,7 @@ aniparse_embed_images(
 	ROOT src/parsers
 	NAMESPACE aniparse::parsers::detail
 	FUNCTION parser_artwork
+	STATIC_HEADER aniparse/parsers/detail/GeneratedParserArtwork.hpp
 	HEADER aniparse/parsers/detail/ParserArtwork.hpp
 	FILES anilist/assets/icon.png kitsu/assets/icon.png
 )
