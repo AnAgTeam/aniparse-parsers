@@ -125,8 +125,9 @@ The demo also implements `preview_info()`, `load_chapters()` and `load_related()
   `MangaChapterInfo`s whose opaque `id` is the handle; `MangaChapterInfo::ref()`
   packs it into a `MangaChapterRef` that the consumer passes straight into
   `load_chapter_pages()`. The demo puts the chapter number in `id`.
-- **`load_chapter_pages()`** returns `MangaPage`s in reading order, each carrying an
-  `Image{ .url }`.
+- **`load_chapter_pages()`** returns a `MangaChapterPages` batch. Set `first_page_index` to the
+  absolute index of the first image. Return contiguous images in `pages` and the full
+  half-open ranges of source-defined groups intersecting that batch in `groups`.
 - **`serialize()`** encodes **identity only** (`std::to_string(id_)`), never fetched
   info — a restored getter refetches.
 

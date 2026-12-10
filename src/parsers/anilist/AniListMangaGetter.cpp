@@ -22,7 +22,7 @@ RequestTask<PageResults<RelatedWork>> AniListMangaGetter::load_related(
     co_return co_await anilist::load_related(std::move(context), media_id_, MediaKind::Manga, std::move(filters));
 }
 
-RequestTask<PageResults<MangaPage>> AniListMangaGetter::load_chapter_pages(
+RequestTask<MangaChapterPages> AniListMangaGetter::load_chapter_pages(
     RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
     co_return make_request_error(RequestErrorCode::NotImplemented, "AniList does not host chapter pages");
 }

@@ -22,7 +22,7 @@ RequestTask<PageResults<RelatedWork>> KitsuMangaGetter::load_related(
     co_return co_await kitsu::load_related(std::move(context), ref_, MediaKind::Manga, std::move(filters));
 }
 
-RequestTask<PageResults<MangaPage>> KitsuMangaGetter::load_chapter_pages(
+RequestTask<MangaChapterPages> KitsuMangaGetter::load_chapter_pages(
     RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const {
     co_return make_request_error(RequestErrorCode::NotImplemented, "Kitsu does not host chapter pages");
 }

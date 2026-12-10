@@ -111,19 +111,20 @@ RequestTask<PageResults<MangaChapterInfo>> DemoMangaGetter::load_chapters(
 	co_return out;
 }
 
-RequestTask<PageResults<MangaPage>> DemoMangaGetter::load_chapter_pages(
+RequestTask<MangaChapterPages> DemoMangaGetter::load_chapter_pages(
     RequestContext /*context*/, MangaChapterRef /*chapter*/, GetFilters filters,
     std::optional<MangaTranslationID> /*translation*/) const {
 	// Every chapter serves the one drawn chapter the demo carries.
+	const auto from = offset_from(filters).value();
 	PageResults<MangaPage> out;
 	const auto& keys = chapter_page_keys();
-	for (pageoff i = offset_from(filters).value(); i < static_cast<pageoff>(keys.size()); ++i) {
+	for (pageoff i = from; i < static_cast<pageoff>(keys.size()); ++i) {
 		MangaPage page;
 		page.image = Image{ .variants = { ImageVariant{ .url = asset_url(keys[static_cast<std::size_t>(i)]) } }};
 		out.results.push_back(std::move(page));
 	}
 	out.total_count = keys.size();
-	co_return out;
+	co_return MangaChapterPages{ .first_page_index = static_cast<std::size_t>(from), .pages = std::move(out) };
 }
 
 RequestTask<PageResults<RelatedWork>> DemoMangaGetter::load_related(

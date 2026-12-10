@@ -34,7 +34,7 @@ public:
 	    RequestContext context,
 	    GetFilters filters) const override;
 
-	RequestTask<PageResults<MangaPage>> load_chapter_pages(
+	RequestTask<MangaChapterPages> load_chapter_pages(
 	    RequestContext context,
 	    MangaChapterRef chapter,
 	    GetFilters filters,
