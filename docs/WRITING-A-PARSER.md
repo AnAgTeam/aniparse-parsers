@@ -17,7 +17,7 @@ borrows its getter or profile until the task completes or is destroyed.
 
 | Task | Sections |
 |---|---|
-| Add a source | [Roles](#1-the-four-roles) · [Parser declaration](#2-the-parser--demoparser) · [Declarative prototype](#13-declarative-parser-prototype) |
+| Add a source | [Roles](#1-the-four-roles) · [Parser declaration](#2-the-parser--demoparser) · [Reusing declarations and engines](#13-reusing-declarations-and-engines) |
 | Implement browsing or title operations | [Catalog root](#3-the-root-getter--democataloggetter) · [Title getter](#4-the-title-getter--demomangagetter) · [Listing validation](#12-validating-listing-requests) |
 | Decode a response or report a failure | [JSON models and error envelopes](#11-json-responses) · [Values and errors](#5-returning-values-and-errors) |
 | Change request or getter lifetimes | [Profiles, ownership and cancellation](#9-profiles-ownership-and-cancellation) |
@@ -30,56 +30,55 @@ borrows its getter or profile until the task completes or is destroyed.
 
 | Object | Role | Base |
 |---|---|---|
-| `DemoParser` | Declares *what the source is* and hands out getters. Does no fetching. | `Parser` |
-| `DemoProfile` | Declares origins, request defaults and authentication behavior. | `ParserProfile` |
+| `DemoParser` | Declares *what the source is* and hands out getters. Does no fetching. | `DeclaredParser<DemoParser>` |
+| `DemoParser::profile` | Supplies the routing domain and frontend origin for the standard profile. | `ProfileMetadata` |
 | `DemoCatalogGetter` | The library root: browse, search, suggest, open by identity. | `CatalogRootGetter` |
 | `DemoMangaGetter` | One title: details, chapters, pages, related. | `MangaGetter` |
 
 A parser holds **no mutable account state** and every method is `const` — one instance
 can be registered and used concurrently. Account settings and cookies belong to
-`ProfileSession`; each operation receives a `RequestContext` snapshot. The demo's
-profile only declares its public origin.
+`ProfileSession`; each operation receives a `RequestContext` snapshot. The offline demo declares its routing host and public frontend origin.
 
 ## 2. The parser — `DemoParser`
 
-The provider declaration and selected-catalog factory:
+In the parser header, declare the profile settings and bind each catalog to its
+getter. The demo declares one of each.
 
 ```cpp
-ParserInfo info() const override;               // display name + language (+ banner)
-std::string identifier() const override;        // stable routing/config/serialize key: "Demo"
-void emplace_domains(EmplaceDomainsSink&) const;  // hosts it answers for
-std::vector<CatalogInfo> catalog_descriptors() const override;
-std::unique_ptr<ParserProfile> make_profile_impl(ProfileInfo info) const override;
-std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo catalog) const override;
-```
-
-`catalog_descriptors()` declares catalogs; the public nonvirtual `catalogs()`
-validates their IDs and profile references. IDs are stable and unique inside
-the provider. Each descriptor supplies a name, a mask of possible media kinds and
-catalog-specific UI capabilities. Several catalogs may contain manga; a mixed
-catalog sets both kind bits. Reading/watching declarations do not disable methods.
-
-```cpp
-return {{
+inline static constexpr ProfileMetadata profile{
     .id = "main",
-    .name = "Demo catalog",
-    .kinds = catalog_kinds::manga,
-    .capabilities = {
-        .reading = true,
-        .flags = capabilities_flags::supports_suggestions,
+    .name = "Default",
+    .domains = {"asagao.demo"},
+    .canonical_base_url = "https://asagao.demo",
+};
+inline static constexpr auto declaration = ParserDeclaration{
+    .info = {
+        .id = "Demo",
+        .name = "Асагао (демо)",
+        .primary_language = "ru",
     },
-}};
+    .profiles = {make_profile_decl<ParserProfile>(profile)},
+    .catalogs = {
+        make_catalog_decl<DemoCatalogGetter>({
+            .id = "main",
+            .name = "Асагао (демо)",
+            .profile_id = "main",
+            .kinds = catalog_kinds::manga,
+            .capabilities = {
+                .reading = true,
+                .flags = capabilities_flags::supports_suggestions,
+            },
+        }),
+    },
+};
 ```
 
-The public `make_catalog_getter(catalog_id)` validates the ID and calls the protected
-`make_catalog_getter_impl(catalog)` implementation. Pass that descriptor to the root's
-constructor. One source can select different root classes or configure the same
-engine for each catalog. `suggest_catalog()` returns an owned
-`std::optional<std::string>` catalog ID for recognized URLs, with no media-kind
-hint. Media kind alone cannot choose between two manga catalogs.
-
-All manga/anime roots derive directly from `CatalogRootGetter`. The image-only
-examples retain their separate `make_images_getter()` API.
+The two `main` IDs belong to separate tables. The catalog's `profile_id`
+selects the profile used for requests. The adapter implements enumeration,
+domain registration and fresh profile/catalog factories from these tables.
+`DemoParser::suggest_catalog()` still handles URL classification. Each catalog
+declares the media kinds and UI capabilities it supports. See the
+[demo parser header](../include/aniparse/parsers/demo/DemoParser.hpp).
 
 ## 3. The root getter — `DemoCatalogGetter`
 
@@ -197,8 +196,8 @@ asset-client seam without touching a live source.
 ## 9. Profiles, ownership and cancellation
 
 A catalog's `profile_id` selects a descriptor from `Parser::profiles()`. The default
-profile is `main`; override `profile_descriptors()` and `make_profile_impl()` when
-custom defaults or authentication are needed. Several catalogs can share a profile.
+profile ID is `main`. For custom request headers or authentication, bind a
+concrete `ParserProfile` subclass with `make_profile_decl<T>()`. Several catalogs can share a profile.
 The caller selects the profile and creates execution state:
 
 ```cpp
@@ -330,13 +329,19 @@ that the optional is present. It then owns validation of the position kind,
 its fields and the positive limit; an unsupported continuation must not
 silently restart traversal.
 
-## 13. Declarative parser prototype
+## 13. Reusing declarations and engines
 
-Demo and Kitsu use `DeclaredParser<ConcreteParser>` with an inline static
-constexpr declaration. The adapter supplies identity, metadata, domains and
-factories; the source implements routing and getter/profile behavior.
-`ParserDeclaration` checks IDs and profile references at compile time. The same
-getter type can implement several catalog declarations sharing one profile.
-See [declarations and lifetime rules](../libaniparse/docs/parser-declarations.md)
-before using borrowed strings or address arrays. The traditional Parser API
-remains available while this prototype is evaluated.
+| Source shape | Declaration | Working example |
+|---|---|---|
+| Several catalogs share a profile | Derive from `DeclaredParser<T>` and give each catalog a stable ID and a `profile_id`. Each entry can bind the same getter type. | [Kitsu](../include/aniparse/parsers/kitsu/KitsuParser.hpp) |
+| An image board uses an existing booru engine | Derive from `engines::DeclaredBooruParser<T>` and define `inline static constexpr engines::BooruSite site` in the class. Select the engine, routing domains, optional mirrors and credentials there. | [Danbooru](../include/aniparse/parsers/danbooru/DanbooruParser.hpp), [Gelbooru](../include/aniparse/parsers/gelbooru/GelbooruParser.hpp) |
+
+The booru adapter exposes images through `make_images_getter()` and declares
+zero content catalogs. Register either kind of parser with
+`edit.add_parser(std::make_shared<T>())`.
+
+When a behavior class supplies static defaults, `make_profile_decl<T>()` and
+`make_catalog_decl<T>()` use them as written. To change just the selected
+fields, use `update_profile_decl<T>({...})` or `update_catalog_decl<T>({...})`.
+For a replacement list of domains or mirrors, give its entries static storage.
+See the [core declaration examples](../libaniparse/docs/parser-declarations.md).
