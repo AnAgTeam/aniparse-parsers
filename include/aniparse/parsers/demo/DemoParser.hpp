@@ -29,15 +29,15 @@ public:
         .domains = {"asagao.demo"},
         .canonical_base_url = "https://asagao.demo",
     };
-    inline static constexpr auto declaration = make_parser_decl(
-        ParserMetadata{
+    inline static constexpr auto declaration = ParserDeclaration{
+        .info = {
             .id = "Demo",
             .name = "Асагао (демо)",
             .primary_language = "ru",
         },
-        std::array{make_profile_decl<ParserProfile>(profile)},
-        std::array{
-            make_catalog_decl<DemoCatalogGetter>(CatalogMetadata{
+        .profiles = {make_profile_decl<ParserProfile>(profile)},
+        .catalogs = {
+            make_catalog_decl<DemoCatalogGetter>({
                 .id = "main",
                 .name = "Асагао (демо)",
                 .profile_id = "main",
@@ -47,7 +47,8 @@ public:
                     .flags = capabilities_flags::supports_suggestions,
                 },
             }),
-        });
+        },
+    };
 
     /**
      * @copydoc aniparse::Parser::suggest_catalog

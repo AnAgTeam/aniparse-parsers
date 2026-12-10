@@ -4,10 +4,10 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "aniparse/parsers/danbooru/DanbooruImagesGetter.hpp"
-#include "aniparse/parsers/danbooru/DanbooruEngine.hpp"
+#include "aniparse/parsers/danbooru/DanbooruParser.hpp"
 
 namespace aniparse::parsers {
 
-DanbooruImagesGetter::DanbooruImagesGetter() : engines::BooruImagesGetter(danbooru::site()) {}
+DanbooruImagesGetter::DanbooruImagesGetter() : engines::BooruImagesGetter(DanbooruParser::site) {}
 
 } // namespace aniparse::parsers

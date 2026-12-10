@@ -335,7 +335,7 @@ silently restart traversal.
 Demo and Kitsu use `DeclaredParser<ConcreteParser>` with an inline static
 constexpr declaration. The adapter supplies identity, metadata, domains and
 factories; the source implements routing and getter/profile behavior.
-`make_parser_decl` checks IDs and profile references at compile time. The same
+`ParserDeclaration` checks IDs and profile references at compile time. The same
 getter type can implement several catalog declarations sharing one profile.
 See [declarations and lifetime rules](../libaniparse/docs/parser-declarations.md)
 before using borrowed strings or address arrays. The traditional Parser API

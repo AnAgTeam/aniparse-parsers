@@ -4,11 +4,11 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "aniparse/parsers/danbooru/DanbooruPoolGetter.hpp"
-#include "aniparse/parsers/danbooru/DanbooruEngine.hpp"
+#include "aniparse/parsers/danbooru/DanbooruParser.hpp"
 
 namespace aniparse::parsers {
 
 DanbooruPoolGetter::DanbooruPoolGetter(ImageContainerID id)
-    : engines::BooruPoolGetter(danbooru::site(), id) {}
+    : engines::BooruPoolGetter(DanbooruParser::site, id) {}
 
 } // namespace aniparse::parsers

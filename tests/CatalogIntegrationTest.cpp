@@ -8,6 +8,8 @@
 #include "support/ParserTest.hpp"
 #include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/parsers/DefaultParsers.hpp"
+#include "aniparse/parsers/danbooru/DanbooruParser.hpp"
+#include "aniparse/parsers/gelbooru/GelbooruParser.hpp"
 #include "aniparse/source/ParserStore.hpp"
 #include "aniparse/parsers/kitsu/KitsuParser.hpp"
 #include "aniparse/parsers/anilist/AniListParser.hpp"
@@ -174,6 +176,21 @@ TEST_CASE("Registered parser profiles and catalogs preserve declared identities"
             CHECK(root.get() != another.get());
         }
     }
+}
+
+TEST_CASE("Booru profiles retain their site's mirrors and credential model", "[profiles][Danbooru][Gelbooru]") {
+    auto anonymous = parsers::DanbooruParser{}.make_profile(default_profile_id);
+    auto credentialed = parsers::GelbooruParser{}.make_profile(default_profile_id);
+    REQUIRE(anonymous);
+    REQUIRE(credentialed);
+    REQUIRE(anonymous->mirrors().size() == 1);
+    REQUIRE(credentialed->mirrors().size() == 1);
+    CHECK(anonymous->mirrors().front() == "https://danbooru.donmai.us");
+    CHECK(credentialed->mirrors().front() == "https://gelbooru.com");
+    CHECK(anonymous->auth_keys().url_params.empty());
+    const auto keys = credentialed->auth_keys();
+    CHECK(std::set<std::string>(keys.url_params.begin(), keys.url_params.end())
+          == std::set<std::string>{"api_key", "user_id"});
 }
 
 TEST_CASE("Image source URLs route without a legacy content-type hint", "[routing][Danbooru][Gelbooru]") {

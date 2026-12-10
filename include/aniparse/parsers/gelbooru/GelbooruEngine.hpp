@@ -5,7 +5,6 @@
  */
 #pragma once
 #include "aniparse/engines/booru/BooruEngine.hpp"
-#include "aniparse/engines/booru/BooruSite.hpp"
 
 namespace aniparse::parsers::gelbooru {
 
@@ -14,9 +13,5 @@ namespace aniparse::parsers::gelbooru {
 /// ids, `sort:` metatags, a flat tag string, and a mandatory media Referer). No pools.
 /// A single stateless instance drives every Gelbooru getter. @see engines::BooruEngine
 const engines::BooruEngine& engine();
-
-/// The Gelbooru site descriptor: identity, routing domains and API host bound to
-/// @ref engine, plus the static-param credential model. Bound by parser and getters.
-const engines::BooruSite& site();
 
 } // namespace aniparse::parsers::gelbooru

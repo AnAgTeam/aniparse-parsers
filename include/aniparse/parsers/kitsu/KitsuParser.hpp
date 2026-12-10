@@ -36,29 +36,30 @@ protected:
  */
 class KitsuParser : public DeclaredParser<KitsuParser> {
 public:
-    inline static constexpr auto declaration = make_parser_decl(
-        ParserMetadata{
+    inline static constexpr auto declaration = ParserDeclaration{
+        .info = {
             .id = "Kitsu",
             .name = "Kitsu",
             .primary_language = "en",
         },
-        std::array{make_profile_decl<kitsu::KitsuProfile>()},
-        std::array{
-            make_catalog_decl<KitsuCatalogGetter>(CatalogMetadata{
+        .profiles = {make_profile_decl<kitsu::KitsuProfile>()},
+        .catalogs = {
+            make_catalog_decl<KitsuCatalogGetter>({
                 .id = "main",
                 .name = "Kitsu Manga",
                 .profile_id = "main",
                 .kinds = catalog_kinds::manga,
                 .icon = detail::parser_artwork("kitsu/assets/icon.png"),
             }),
-            make_catalog_decl<KitsuCatalogGetter>(CatalogMetadata{
+            make_catalog_decl<KitsuCatalogGetter>({
                 .id = "anime",
                 .name = "Kitsu Anime",
                 .profile_id = "main",
                 .kinds = catalog_kinds::anime,
                 .icon = detail::parser_artwork("kitsu/assets/icon.png"),
             }),
-        });
+        },
+    };
 
     /**
      * @copydoc aniparse::Parser::suggest_catalog
