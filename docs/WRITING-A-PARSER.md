@@ -22,6 +22,7 @@ borrows its getter or profile until the task completes or is destroyed.
 | Decode a response or report a failure | [JSON models and error envelopes](#11-json-responses) · [Values and errors](#5-returning-values-and-errors) |
 | Change request or getter lifetimes | [Profiles, ownership and cancellation](#9-profiles-ownership-and-cancellation) |
 | Restore a getter or link related titles | [Durable identity and related works](#10-durable-identity-and-related-works) |
+| Add a catalog icon or parser banner | [Artwork IDs](#artwork-ids) |
 | Bundle and test a source | [Embedded images](#6-images-without-a-network--the-asset-client-seam) · [Build registration](#7-getting-a-parser-into-a-build) · [Demo fixture](#8-it-doubles-as-a-test-fixture) |
 
 ---
@@ -79,6 +80,18 @@ domain registration and fresh profile/catalog factories from these tables.
 `DemoParser::suggest_catalog()` still handles URL classification. Each catalog
 declares the media kinds and UI capabilities it supports. See the
 [demo parser header](../include/aniparse/parsers/demo/DemoParser.hpp).
+
+### Artwork IDs
+
+Give each embedded catalog icon or parser banner an ID of the form
+`<parser_slug>/<asset_name>`. Use the lowercase parser slug and a
+`snake_case` asset name without a file extension. Catalogs sharing one icon
+use the same ID, such as `kitsu/icon`. Use `kitsu/manga_icon` for artwork
+specific to the manga catalog and `kitsu/banner` for the parser banner.
+
+Map the ID to the file in CMake (`KEYED_FILES kitsu/icon=kitsu/assets/icon.png`).
+Use the ID in the declaration (`.icon = detail::parser_artwork("kitsu/icon")`).
+Moving or re-encoding the file only requires updating the CMake mapping.
 
 ## 3. The root getter — `DemoCatalogGetter`
 

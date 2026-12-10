@@ -49,14 +49,14 @@ public:
                 .name = "Kitsu Manga",
                 .profile_id = "main",
                 .kinds = catalog_kinds::manga,
-                .icon = detail::parser_artwork("kitsu/assets/icon.png"),
+                .icon = detail::parser_artwork("kitsu/icon"),
             }),
             make_catalog_decl<KitsuCatalogGetter>({
                 .id = "anime",
                 .name = "Kitsu Anime",
                 .profile_id = "main",
                 .kinds = catalog_kinds::anime,
-                .icon = detail::parser_artwork("kitsu/assets/icon.png"),
+                .icon = detail::parser_artwork("kitsu/icon"),
             }),
         },
     };

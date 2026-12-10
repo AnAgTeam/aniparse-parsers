@@ -37,7 +37,7 @@ std::vector<CatalogInfo> AniListParser::catalog_descriptors() const {
 	        .watching = false,
 	        .flags = {},
 	    },
-	    .icon = detail::parser_artwork("anilist/assets/icon.png"),
+	    .icon = detail::parser_artwork("anilist/icon"),
 	} };
 }
 

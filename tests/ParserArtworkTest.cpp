@@ -8,7 +8,7 @@
 using namespace aniparse;
 
 TEST_CASE("Compile-time parser artwork preserves bytes and catalog metadata", "[images][embedded]") {
-    constexpr auto image = parsers::detail::parser_artwork("kitsu/assets/icon.png");
+    constexpr auto image = parsers::detail::parser_artwork("kitsu/icon");
     const auto path = std::filesystem::path(ANIPARSE_PARSERS_TESTS_DIR).parent_path()
         / "src/parsers/kitsu/assets/icon.png";
     std::ifstream file(path, std::ios::binary);
