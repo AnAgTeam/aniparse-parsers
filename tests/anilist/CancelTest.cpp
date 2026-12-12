@@ -87,3 +87,17 @@ CORO_TEST_CASE("load_search_capabilities reports a cancelled request rather than
 	REQUIRE_FALSE(support.has_value());
 	REQUIRE(support.error().code == RequestErrorCode::Cancelled);
 }
+
+CORO_TEST_CASE("AniList keeps static search capabilities when the genre request fails", "[anilist]") {
+	auto mock = parsertest::make_mock("");
+	mock->response = make_request_error(RequestErrorCode::NetworkError, "offline");
+	auto context = parsertest::context_over<parsers::AniListParser>(mock);
+
+	AniListCatalogGetter getter;
+	auto support = co_await getter.load_search_capabilities(context);
+
+	REQUIRE(support);
+	CHECK(support->supported_filters.contains("media_type"));
+	CHECK_FALSE(support->supported_filters.contains("genres"));
+	CHECK_FALSE(support->supported_sorts.empty());
+}

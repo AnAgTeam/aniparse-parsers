@@ -169,8 +169,8 @@ namespace {
 RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_for(RequestContext context) const {
 	// Genres come from the live GenreCollection; sorts are static. (Caching the
 	// fetched option catalog would spare the per-call fetch.)
-    SupportedSearchFilters filters;
-    filters.emplace(std::string(filter_key_media_type), SearchFilterInfo{
+    SearchCapabilities capabilities{.supported_sorts = supported_media_sorts()};
+    capabilities.supported_filters.emplace(std::string(filter_key_media_type), SearchFilterInfo{
         .name = "Media type",
         .capabilities = SelectionCapabilities{
             .options = {{"ANIME", {.name = "Anime"}}, {"MANGA", {.name = "Manga"}}},
@@ -183,45 +183,35 @@ RequestTask<SearchCapabilities> AniListCatalogGetter::load_search_capabilities_f
 	// anilist_id is the mandatory own-vocabulary lookup — a consumer holding an
 	// AniList id and no getter has no other way in. mal_id is the bonus: AniList is
 	// one of the few sources that cross-reference a foreign catalog.
-	filters.emplace(std::string(search_keys::anilist_id), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
-	filters.emplace(std::string(search_keys::mal_id), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
+	capabilities.supported_filters.emplace(std::string(search_keys::anilist_id), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
+	capabilities.supported_filters.emplace(std::string(search_keys::mal_id), SearchFilterInfo{.capabilities = SelectionCapabilities{.open_vocabulary = true}});
 
 	PostRequest request = {
 	    .url  = std::string(context.base_url()),
 	    .body = anilist::graphql_body(genre_query, {}),
 	};
 	auto json_result = co_await context.request_json(request);
-	if (!json_result) {
-		// Cancellation is not degradation: the caller asked to stop, so stop. Folding
-		// it into "no genres available" would report success, let search() fire its
-		// own request afterwards, and turn a genre query into a bogus InvalidArguments
-		// (the filter would look unsupported).
-		if (json_result.error().code == RequestErrorCode::Cancelled) {
-			co_return unexpected(std::move(json_result.error()));
-		}
-		// Any other failure: serve sorts alone; the caller can still search by text/sort.
-	}
-	else {
-        auto data = anilist::decode_response<anilist::dto::GenreData>(*json_result);
-        if (data) {
-            SelectionCapabilities selection;
-            for (const auto& name : data->GenreCollection) {
-                if (name.empty()) {
-                    continue;
-                }
-                // The option token is the same name genre_in accepts.
-                selection.options.emplace(name, SelectionOption{.name = name, .supports_exclusion = false});
-            }
-            if (!selection.options.empty()) {
-                filters.emplace(std::string(filter_key_genres), SearchFilterInfo{.capabilities = std::move(selection)});
-            }
-        }
-	}
+    if (is_failure(json_result)) {
+        // Genre options are optional. The static filters and sorts still work.
+        co_return capabilities;
+    }
+    if (!json_result) co_return unexpected(std::move(json_result.error()));
 
-	co_return SearchCapabilities{
-	    .supported_filters = std::move(filters),
-	    .supported_sorts   = supported_media_sorts(),
-	};
+    auto data = anilist::decode_response<anilist::dto::GenreData>(*json_result);
+    if (data) {
+        SelectionCapabilities selection;
+        for (const auto& name : data->GenreCollection) {
+            if (name.empty()) {
+                continue;
+            }
+            // The option token is the same name genre_in accepts.
+            selection.options.emplace(name, SelectionOption{.name = name, .supports_exclusion = false});
+        }
+        if (!selection.options.empty()) {
+            capabilities.supported_filters.emplace(std::string(filter_key_genres), SearchFilterInfo{.capabilities = std::move(selection)});
+        }
+    }
+    co_return capabilities;
 }
 
 CatalogLatestCapabilities AniListCatalogGetter::latest_capabilities_for() const noexcept {

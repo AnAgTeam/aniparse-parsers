@@ -27,6 +27,24 @@ std::span<const std::string_view> api_hosts();
 /// Serialize a GraphQL POST body: {"query": <query>, "variables": <variables>}.
 std::string graphql_body(std::string_view query, boost::json::object variables);
 
+template<class Context>
+Result<void> check_response_errors(const boost::json::value& envelope, const Context& context) {
+    auto errors = aniparse::decode_response<dto::Errors>(envelope, "Invalid AniList error envelope", context);
+    if (!errors) {
+        return unexpected(std::move(errors.error()));
+    }
+    if (!errors->errors || errors->errors->empty()) {
+        return {};
+    }
+
+    auto message = std::move(errors->errors->front().message);
+    if (message.empty()) {
+        message = "AniList returned a GraphQL error";
+    }
+    return make_request_error(RequestErrorCode::UnexpectedResponse,
+        std::move(message), std::nullopt, boost::json::serialize(envelope));
+}
+
 /**
  * @brief Decode a GraphQL response into the requested source model.
  * @tparam T The model under the response's data field.
@@ -39,16 +57,9 @@ std::string graphql_body(std::string_view query, boost::json::object variables);
  */
 template<class T, class Context = json::DefaultContext>
 Result<T> decode_response(const boost::json::value& envelope, const Context& context = {}) {
-	auto errors = aniparse::decode_response<dto::Errors>(envelope, "Invalid AniList error envelope", context);
-	if (!errors)
-		return unexpected(std::move(errors.error()));
-	if (errors->errors && !errors->errors->empty()) {
-        auto message = errors->errors->front().message;
-        if (message.empty()) {
-            message = "AniList returned a GraphQL error";
-        }
-        return make_request_error(RequestErrorCode::UnexpectedResponse,
-            std::move(message), std::nullopt, boost::json::serialize(envelope));
+    auto status = check_response_errors(envelope, context);
+    if (!status) {
+        return unexpected(std::move(status.error()));
     }
 	auto response = aniparse::decode_response<dto::Response<T>>(envelope, "Invalid AniList response data", context);
 	if (!response)
