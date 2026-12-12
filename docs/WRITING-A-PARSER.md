@@ -1,12 +1,12 @@
 # Writing a parser
 
-A parser is one content source. This walks through the smallest *complete* one —
-the built-in **demo source** (`src/parsers/demo/`, `include/aniparse/parsers/demo/`) —
-as a worked example. It implements the whole manga contract (browse, search,
-suggest, details, chapters, reader pages, related, serialize) and fetches nothing:
-its data is a static catalog and its images are embedded in the library. So it is
-also the reference for two seams — serving bytes without the network, and getting a
-parser into a build — and a deterministic fixture for interface tests.
+## First parser
+
+1. **Run a source locally.** Follow the [offline build and run instructions](https://github.com/AnAgTeam/aniparse/blob/nightly/examples/README.md#build-and-run-offline) from the `libaniparse/` directory. The example lists one manga, loads its title and reopens it using its saved ID.
+2. **Follow one title through the code.** Start at `main()` in the [minimal parser](https://github.com/AnAgTeam/aniparse/blob/nightly/examples/example_manga_parser.cpp). The parser declares the catalog, the catalog lists the title and the [manga getter](https://github.com/AnAgTeam/aniparse/blob/nightly/examples/ExampleManga.hpp) supplies its metadata. Change the fixture title in `preview_info()` and rebuild and rerun the example to see your change.
+3. **Choose the closest public source.** For a network catalog, follow [AniList's GraphQL search](../src/parsers/anilist/AniListCatalogGetter.cpp) or [Kitsu's JSON:API search](../src/parsers/kitsu/KitsuCatalogGetter.cpp). For a manga reader, follow [Demo's chapter list and page images](../src/parsers/demo/DemoMangaGetter.cpp). For an image board, start with [Danbooru's site declaration](../include/aniparse/parsers/danbooru/DanbooruParser.hpp).
+
+The walkthrough below follows **Demo**, the offline source included in this repository. Its embedded catalog and images let you exercise the full reading path in a fixture test.
 
 **Keep in mind.** Parser, catalog and title IDs are persisted, so preserve existing
 IDs and support previously serialized getters. Keep account state in the session
@@ -202,7 +202,7 @@ The same seam is where a scramble/decrypt source would post-process page bytes.
 - **Built-in (default):** add one line to `emplace_default_parsers()`
   (`src/parsers/DefaultParsers.cpp`) and list the new `.cpp`/`.hpp` files in
   `CMakeLists.txt` (sources are listed explicitly, not globbed). The demo is
-  registered this way, so it ships in every build.
+  registered this way, when `ANIPARSE_PARSERS_WITH_DEMO` is enabled (the default).
 - **Bundled by a downstream build (extension seam):** a build that carries extra
   parsers selects its own `make_extension_hooks()` implementation in the app bridge.
   Its parser callback adds sources to the supplied `ParserStore::Edit`, without

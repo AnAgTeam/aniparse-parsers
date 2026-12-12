@@ -9,6 +9,10 @@ Use this repository to add sources to an application, or study the implementatio
 and fixture tests when developing a new parser. The core API and these sources
 are evolving together; use the bundled `libaniparse` revision when building.
 
+- **Write a parser.** [Start with an offline example](docs/WRITING-A-PARSER.md#first-parser), then use the table below to find a source like yours.
+- **Use a parser.** [Connect to an application](#connect-to-an-application) to register sources and run a search.
+- **Look up a specific operation.** [Browse the authoring guide by task](docs/WRITING-A-PARSER.md#contents).
+
 **Contents**
 
 - [Included sources](#included-sources)
@@ -19,13 +23,13 @@ are evolving together; use the bundled `libaniparse` revision when building.
 
 ## Included sources
 
-| Parser | API / data | What it provides |
-|---|---|---|
-| `AniListParser` | GraphQL | Mixed anime/manga metadata catalog, filters, relations and URL routing |
-| `KitsuParser` | JSON:API | Separate manga and anime metadata catalogs, relations and slug-or-ID routing |
-| `DanbooruParser` | JSON API | Image search, tag suggestions, posts and pools through the shared booru engine |
-| `GelbooruParser` | DAPI | Image search and posts with user ID/API key; anonymous tag suggestions |
-| `demo::DemoParser` | Embedded fixtures | Offline manga search, metadata, chapters and pages; enabled by default |
+| Parser | API / data | What it provides | Code to study |
+|---|---|---|---|
+| `AniListParser` | GraphQL | Mixed anime/manga metadata catalog, filters, relations and URL routing | [Search a mixed catalog](src/parsers/anilist/AniListCatalogGetter.cpp) |
+| `KitsuParser` | JSON:API | Separate manga and anime metadata catalogs, relations and slug-or-ID routing | [Search separate catalogs](src/parsers/kitsu/KitsuCatalogGetter.cpp) |
+| `DanbooruParser` | JSON API | Image search, tag suggestions, posts and pools through the shared booru engine | [Declare an engine-backed site](include/aniparse/parsers/danbooru/DanbooruParser.hpp) |
+| `GelbooruParser` | DAPI | Image search and posts with user ID/API key; anonymous tag suggestions | [Configure the site and profile](include/aniparse/parsers/gelbooru/GelbooruParser.hpp) |
+| `demo::DemoParser` | Embedded fixtures | Offline manga search, metadata, chapters and pages; enabled by default | [Return chapters and reader pages](src/parsers/demo/DemoMangaGetter.cpp) |
 
 AniList and Kitsu provide **metadata**, not chapter images or video playback.
 Their reading/playback operations return `NotImplemented`. Danbooru and Gelbooru
