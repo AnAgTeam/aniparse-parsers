@@ -69,8 +69,8 @@ aniparse_embed_images(
 	STATIC_HEADER aniparse/parsers/detail/GeneratedParserArtwork.hpp
 	HEADER aniparse/parsers/detail/ParserArtwork.hpp
 	KEYED_FILES
-		anilist/icon=anilist/assets/icon.png
-		kitsu/icon=kitsu/assets/icon.png
+		anilist/icon=anilist/assets/icon.webp
+		kitsu/icon=kitsu/assets/icon.webp
 )
 
 # demo: a self-contained sample source with embedded artwork (no network). Doubles

@@ -10,7 +10,7 @@ using namespace aniparse;
 TEST_CASE("Compile-time parser artwork preserves bytes and catalog metadata", "[images][embedded]") {
     constexpr auto image = parsers::detail::parser_artwork("kitsu/icon");
     const auto path = std::filesystem::path(ANIPARSE_PARSERS_TESTS_DIR).parent_path()
-        / "src/parsers/kitsu/assets/icon.png";
+        / "src/parsers/kitsu/assets/icon.webp";
     std::ifstream file(path, std::ios::binary);
     REQUIRE(file.good());
     const std::vector<unsigned char> expected{std::istreambuf_iterator<char>(file), {}};
@@ -22,6 +22,6 @@ TEST_CASE("Compile-time parser artwork preserves bytes and catalog metadata", "[
         const auto& embedded = std::get<EmbeddedImage>(*catalog.icon);
         CHECK(embedded.bytes.data() == image.bytes.data());
         CHECK(embedded.bytes.size() == image.bytes.size());
-        CHECK(embedded.mime_type == "image/png");
+        CHECK(embedded.mime_type == "image/webp");
     }
 }

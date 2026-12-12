@@ -95,7 +95,8 @@ Give each embedded catalog icon or parser banner an ID of the form
 use the same ID, such as `kitsu/icon`. Use `kitsu/manga_icon` for artwork
 specific to the manga catalog and `kitsu/banner` for the parser banner.
 
-Map the ID to the file in CMake (`KEYED_FILES kitsu/icon=kitsu/assets/icon.png`).
+Encode new embedded raster icons as lossless WebP, preserving RGBA values.
+Map the ID to the file in CMake (`KEYED_FILES kitsu/icon=kitsu/assets/icon.webp`).
 Use the ID in the declaration (`.icon = detail::parser_artwork("kitsu/icon")`).
 Moving or re-encoding the file only requires updating the CMake mapping.
 

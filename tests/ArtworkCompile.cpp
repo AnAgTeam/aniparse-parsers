@@ -5,7 +5,7 @@ using namespace aniparse;
 constexpr auto icon = parsers::detail::parser_artwork("kitsu/typo");
 #else
 constexpr auto icon = parsers::detail::parser_artwork("kitsu/icon");
-static_assert(icon.mime_type == "image/png");
+static_assert(icon.mime_type == "image/webp");
 static_assert(!icon.bytes.empty());
 constexpr CatalogMetadata catalog{
     .id = "manga",

@@ -1,6 +1,6 @@
 # Kitsu icon
 
-`icon.png` is the unmodified 180×180 apple-touch icon from Kitsu's web client:
+`icon.webp` is a lossless WebP encoding of the 180×180 apple-touch icon from Kitsu's web client:
 https://github.com/hummingbird-me/kitsu-web/blob/2791b69cccfef97070697f6252b5d6e6f12864b0/public/apple-touch-icon.png
 
 Retrieved 2026-11-06. The upstream repository is published under Apache-2.0;

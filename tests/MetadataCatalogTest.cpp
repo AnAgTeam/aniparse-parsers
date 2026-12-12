@@ -24,7 +24,7 @@ boost::json::value post_body(const parsertest::CannedClientMock& mock) {
 }
 }
 
-TEST_CASE("Public catalogs provide embedded PNG icons", "[metadata][artwork]") {
+TEST_CASE("Public catalogs provide embedded WebP icons", "[metadata][artwork]") {
     parsers::AniListParser anilist;
     parsers::KitsuParser kitsu;
     for (const Parser* parser : std::vector<const Parser*>{&anilist, &kitsu}) {
@@ -33,7 +33,7 @@ TEST_CASE("Public catalogs provide embedded PNG icons", "[metadata][artwork]") {
             REQUIRE(catalog.icon);
             REQUIRE(std::holds_alternative<EmbeddedImage>(*catalog.icon));
             const auto& icon = std::get<EmbeddedImage>(*catalog.icon);
-            CHECK(icon.mime_type == "image/png");
+            CHECK(icon.mime_type == "image/webp");
             CHECK_FALSE(icon.bytes.empty());
             const auto root = parser->make_catalog_getter(catalog.id);
             REQUIRE(root->info().icon);
