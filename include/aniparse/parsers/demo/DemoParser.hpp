@@ -4,7 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/catalog/CatalogRootGetter.hpp"
 #include "aniparse/source/ParserDeclaration.hpp"
 #include "aniparse/parsers/demo/DemoCatalogGetter.hpp"
 
@@ -24,7 +23,7 @@ namespace aniparse::parsers::demo {
 class DemoParser : public DeclaredParser<DemoParser> {
 public:
     inline static constexpr ProfileMetadata profile{
-        .id = "main",
+        .id = default_profile_id,
         .name = "Default",
         .domains = {"asagao.demo"},
         .canonical_base_url = "https://asagao.demo",
@@ -32,22 +31,11 @@ public:
     inline static constexpr auto declaration = ParserDeclaration{
         .info = {
             .id = "Demo",
-            .name = "Асагао (демо)",
+            .name = DemoCatalogGetter::declaration.name,
             .primary_language = "ru",
         },
         .profiles = {make_profile_decl<ParserProfile>(profile)},
-        .catalogs = {
-            make_catalog_decl<DemoCatalogGetter>({
-                .id = "main",
-                .name = "Асагао (демо)",
-                .profile_id = "main",
-                .kinds = catalog_kinds::manga,
-                .capabilities = {
-                    .reading = true,
-                    .flags = capabilities_flags::supports_suggestions,
-                },
-            }),
-        },
+        .catalogs = {make_catalog_decl<DemoCatalogGetter>()},
     };
 
     /**

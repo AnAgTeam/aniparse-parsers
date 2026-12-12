@@ -4,7 +4,7 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/catalog/CatalogRootGetter.hpp"
+#include "aniparse/source/ParserDeclaration.hpp"
 #include "aniparse/manga/MangaGetter.hpp"
 
 namespace aniparse::parsers::demo {
@@ -15,6 +15,17 @@ namespace aniparse::parsers::demo {
  */
 class DemoCatalogGetter : public CatalogRootGetter {
 public:
+    inline static constexpr CatalogMetadata declaration{
+        .id = "main",
+        .name = "Асагао (демо)",
+        .profile_id = default_profile_id,
+        .kinds = catalog_kinds::manga,
+        .capabilities = {
+            .reading = true,
+            .flags = capabilities_flags::supports_suggestions,
+        },
+    };
+
 	using CatalogRootGetter::CatalogRootGetter;
 protected:
 

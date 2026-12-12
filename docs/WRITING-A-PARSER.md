@@ -48,12 +48,26 @@ free functions shared across a parser's source files in
 for `<parser_slug>`. A helper used only in one `.cpp` file can stay in an
 unnamed namespace in that file.
 
-In the parser header, declare the profile settings and bind each catalog to its
-getter. The demo declares one of each.
+The demo catalog getter declares its identity, profile and reading capabilities.
+
+```cpp
+inline static constexpr CatalogMetadata declaration{
+    .id = "main",
+    .name = "Асагао (демо)",
+    .profile_id = default_profile_id,
+    .kinds = catalog_kinds::manga,
+    .capabilities = {
+        .reading = true,
+        .flags = capabilities_flags::supports_suggestions,
+    },
+};
+```
+
+The parser binds that catalog and the standard profile to their factories.
 
 ```cpp
 inline static constexpr ProfileMetadata profile{
-    .id = "main",
+    .id = default_profile_id,
     .name = "Default",
     .domains = {"asagao.demo"},
     .canonical_base_url = "https://asagao.demo",
@@ -61,22 +75,11 @@ inline static constexpr ProfileMetadata profile{
 inline static constexpr auto declaration = ParserDeclaration{
     .info = {
         .id = "Demo",
-        .name = "Асагао (демо)",
+        .name = DemoCatalogGetter::declaration.name,
         .primary_language = "ru",
     },
     .profiles = {make_profile_decl<ParserProfile>(profile)},
-    .catalogs = {
-        make_catalog_decl<DemoCatalogGetter>({
-            .id = "main",
-            .name = "Асагао (демо)",
-            .profile_id = "main",
-            .kinds = catalog_kinds::manga,
-            .capabilities = {
-                .reading = true,
-                .flags = capabilities_flags::supports_suggestions,
-            },
-        }),
-    },
+    .catalogs = {make_catalog_decl<DemoCatalogGetter>()},
 };
 ```
 
