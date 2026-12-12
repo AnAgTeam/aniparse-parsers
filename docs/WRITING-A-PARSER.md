@@ -42,6 +42,12 @@ can be registered and used concurrently. Account settings and cookies belong to
 
 ## 2. The parser — `DemoParser`
 
+Parser classes normally live directly in `aniparse::parsers`. Put internal
+free functions shared across a parser's source files in
+`aniparse::parsers::<parser_slug>`, using the parser's lowercase directory name
+for `<parser_slug>`. A helper used only in one `.cpp` file can stay in an
+unnamed namespace in that file.
+
 In the parser header, declare the profile settings and bind each catalog to its
 getter. The demo declares one of each.
 
