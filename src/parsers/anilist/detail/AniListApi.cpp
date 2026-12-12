@@ -107,15 +107,6 @@ namespace {
 
 } // namespace
 
-std::span<const std::string_view> api_hosts() {
-	using namespace std::string_view_literals;
-	// One official endpoint today; a live catalog override can supersede it.
-	static constexpr std::array hosts = {
-	    "https://graphql.anilist.co"sv,
-	};
-	return hosts;
-}
-
 std::string graphql_body(std::string_view query, boost::json::object variables) {
 	boost::json::object body;
 	body["query"]     = boost::json::string(query);
