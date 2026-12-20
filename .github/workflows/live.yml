@@ -1,0 +1,133 @@
+name: Live parser tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      parser:
+        description: Registered parser ID (for example Kitsu)
+        type: string
+        required: true
+      catalog:
+        description: Catalog ID, needed when the parser has multiple catalogs (for example anime)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout parsers
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Checkout libaniparse
+        uses: actions/checkout@v4
+        with:
+          repository: AnAgTeam/aniparse
+          ref: ${{ vars.ANIPARSE_CORE_REF || 'nightly' }}
+          path: libaniparse
+          persist-credentials: false
+
+      - name: Identify source trees
+        id: trees
+        shell: bash
+        run: |
+          parsers_tree=$(git rev-parse 'HEAD^{tree}')
+          core_tree=$(git -C libaniparse rev-parse 'HEAD^{tree}')
+          echo "key=live-windows-2022-msvc-x64-release-${parsers_tree}-${core_tree}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore live runner
+        id: runner-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: out/live-runner
+          key: ${{ steps.trees.outputs.key }}
+
+      - name: Checkout core submodules
+        if: steps.runner-cache.outputs.cache-hit != 'true'
+        run: git -C libaniparse submodule update --init --recursive
+
+      - name: Set up MSVC (x64)
+        if: steps.runner-cache.outputs.cache-hit != 'true'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Pin CMake (< 4)
+        if: steps.runner-cache.outputs.cache-hit != 'true'
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: '3.31.6'
+
+      - name: Prepare vcpkg
+        if: steps.runner-cache.outputs.cache-hit != 'true'
+        id: vcpkg
+        run: |
+          $cache = Join-Path $env:GITHUB_WORKSPACE 'vcpkg_cache'
+          New-Item -ItemType Directory -Force -Path $cache | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" >> $env:GITHUB_ENV
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          "image=$env:ImageVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Restore vcpkg binary packages
+        if: steps.runner-cache.outputs.cache-hit != 'true'
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: vcpkg_cache
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-live-${{ hashFiles('vcpkg.json', 'libaniparse/vcpkg.json', 'libaniparse/libasyncnet/vcpkg.json') }}-${{ steps.vcpkg.outputs.image }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-live-${{ hashFiles('vcpkg.json', 'libaniparse/vcpkg.json', 'libaniparse/libasyncnet/vcpkg.json') }}-
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-live-
+            vcpkg-${{ runner.os }}-
+
+      - name: Build and verify live runner
+        if: steps.runner-cache.outputs.cache-hit != 'true'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake --preset x64-release `
+            -D ANIPARSE_CORE_SOURCE_DIR=libaniparse `
+            -D ANIPARSE_PARSERS_BUILD_TESTS=ON `
+            -D ANIPARSE_PARSERS_BUILD_EXAMPLES=OFF `
+            -D VCPKG_TARGET_TRIPLET=x64-windows `
+            -D VCPKG_MANIFEST_FEATURES=curl-backend
+          cmake --build out/build/x64-release --target aniparse-parsers-live
+
+          # vcpkg copies the required DLLs next to the executable at link time.
+          $build = 'out/build/x64-release'
+          $runner = New-Item -ItemType Directory -Force -Path 'out/live-runner'
+          Copy-Item "$build/aniparse-parsers-live.exe" $runner.FullName
+          Get-ChildItem $build -Filter '*.dll' | Copy-Item -Destination $runner.FullName
+          & 'out/live-runner/aniparse-parsers-live.exe' --list-sources
+
+      # Save the build even if the selected source fails the live checks.
+      - name: Save live runner
+        if: steps.runner-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out/live-runner
+          key: ${{ steps.trees.outputs.key }}
+
+      - name: Save vcpkg binary packages
+        if: steps.runner-cache.outputs.cache-hit != 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: vcpkg_cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+
+      - name: Run selected parser
+        timeout-minutes: 10
+        env:
+          PARSER_ID: ${{ inputs.parser }}
+          CATALOG_ID: ${{ inputs.catalog }}
+        run: |
+          $runnerArgs = @('--parser', $env:PARSER_ID)
+          if ($env:CATALOG_ID) {
+            $runnerArgs += @('--catalog', $env:CATALOG_ID)
+          }
+          & 'out/live-runner/aniparse-parsers-live.exe' @runnerArgs

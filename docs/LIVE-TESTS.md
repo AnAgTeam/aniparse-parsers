@@ -20,6 +20,18 @@ request deadline and no transport retries. It uses the configured curl or
 NSURLSession backend and compiled profile defaults. Credential-dependent
 operations will report source errors when run without authentication.
 
+## Run from GitHub Actions
+
+Open **Actions → Live parser tests → Run workflow** and select a branch. Enter
+the registered `parser` ID and, if it has multiple catalogs, the `catalog` ID
+(for example `Kitsu` and `anime`). The workflow runs the applicable scenarios.
+It uses `ANIPARSE_CORE_REF` when configured and `nightly` otherwise.
+
+The workflow caches the Windows executable and its runtime DLLs by the Git
+trees of the parsers and core, including their submodule pins. Changing the
+parser or catalog reuses an exact cached build when available. Live checks run
+on every invocation, and the build is saved before they start.
+
 ## JSON validation builds
 
 From the repository root, configure a separate build with the same toolchain and
