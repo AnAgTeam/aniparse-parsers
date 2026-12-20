@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   live:
-    runs-on: windows-2022
+    runs-on: windows-2025
     steps:
       - name: Checkout parsers
         uses: actions/checkout@v4
@@ -39,7 +39,7 @@ jobs:
         run: |
           parsers_tree=$(git rev-parse 'HEAD^{tree}')
           core_tree=$(git -C libaniparse rev-parse 'HEAD^{tree}')
-          echo "key=live-windows-2022-msvc-x64-release-${parsers_tree}-${core_tree}" >> "$GITHUB_OUTPUT"
+          echo "key=live-windows-2025-clang-cl-x64-release-${parsers_tree}-${core_tree}" >> "$GITHUB_OUTPUT"
 
       - name: Restore live runner
         id: runner-cache
@@ -52,7 +52,7 @@ jobs:
         if: steps.runner-cache.outputs.cache-hit != 'true'
         run: git -C libaniparse submodule update --init --recursive
 
-      - name: Set up MSVC (x64)
+      - name: Set up the Windows SDK (x64)
         if: steps.runner-cache.outputs.cache-hit != 'true'
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -90,7 +90,10 @@ jobs:
         if: steps.runner-cache.outputs.cache-hit != 'true'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          $clang = Join-Path $env:VCINSTALLDIR 'Tools/Llvm/x64/bin/clang-cl.exe'
           cmake --preset x64-release `
+            -D "CMAKE_C_COMPILER=$clang" `
+            -D "CMAKE_CXX_COMPILER=$clang" `
             -D ANIPARSE_CORE_SOURCE_DIR=libaniparse `
             -D ANIPARSE_PARSERS_BUILD_TESTS=ON `
             -D ANIPARSE_PARSERS_BUILD_EXAMPLES=OFF `
