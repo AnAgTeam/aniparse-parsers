@@ -80,24 +80,25 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: vcpkg_cache
-          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-live-${{ hashFiles('vcpkg.json', 'libaniparse/vcpkg.json', 'libaniparse/libasyncnet/vcpkg.json') }}-${{ steps.vcpkg.outputs.image }}
+          key: vcpkg-clang-cl-${{ runner.os }}-${{ runner.arch }}-live-${{ hashFiles('vcpkg.json', 'libaniparse/vcpkg.json', 'libaniparse/libasyncnet/vcpkg.json') }}-${{ steps.vcpkg.outputs.image }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-${{ runner.arch }}-live-${{ hashFiles('vcpkg.json', 'libaniparse/vcpkg.json', 'libaniparse/libasyncnet/vcpkg.json') }}-
-            vcpkg-${{ runner.os }}-${{ runner.arch }}-live-
-            vcpkg-${{ runner.os }}-
+            vcpkg-clang-cl-${{ runner.os }}-${{ runner.arch }}-live-${{ hashFiles('vcpkg.json', 'libaniparse/vcpkg.json', 'libaniparse/libasyncnet/vcpkg.json') }}-
+            vcpkg-clang-cl-${{ runner.os }}-${{ runner.arch }}-live-
+            vcpkg-clang-cl-${{ runner.os }}-
 
       - name: Build and verify live runner
         if: steps.runner-cache.outputs.cache-hit != 'true'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $clang = Join-Path $env:VCINSTALLDIR 'Tools/Llvm/x64/bin/clang-cl.exe'
+          $env:CLANG_CL = Join-Path $env:VCINSTALLDIR 'Tools/Llvm/x64/bin/clang-cl.exe'
           cmake --preset x64-release `
-            -D "CMAKE_C_COMPILER=$clang" `
-            -D "CMAKE_CXX_COMPILER=$clang" `
+            -D "CMAKE_C_COMPILER=$env:CLANG_CL" `
+            -D "CMAKE_CXX_COMPILER=$env:CLANG_CL" `
+            -D VCPKG_TARGET_TRIPLET=x64-windows-clang-cl `
+            -D "VCPKG_OVERLAY_TRIPLETS=$env:GITHUB_WORKSPACE/libaniparse/cmake/vcpkg" `
             -D ANIPARSE_CORE_SOURCE_DIR=libaniparse `
             -D ANIPARSE_PARSERS_BUILD_TESTS=ON `
             -D ANIPARSE_PARSERS_BUILD_EXAMPLES=OFF `
-            -D VCPKG_TARGET_TRIPLET=x64-windows `
             -D VCPKG_MANIFEST_FEATURES=curl-backend
           cmake --build out/build/x64-release --target aniparse-parsers-live
 
