@@ -15,11 +15,7 @@
 
 /**
  * @file
- * The structural invariants of a Danbooru search that hold for BOTH a fixture-backed
- * context and the live API — the shared "logic" the two data sources switch under.
- * The fixture test drives it through a canned client and adds exact-value checks; the
- * live test drives the same assertions against the real host. Deliberately loose (no
- * exact counts or URLs) so it survives real, changing data.
+ * Structural invariants of Danbooru search fixture responses.
  */
 namespace danbooru_checks {
 
@@ -54,8 +50,7 @@ inline coro::task<void> assert_search_shape(aniparse::RequestContext context, st
 	}
 }
 
-// Structural invariants of Danbooru autocomplete, shared by the fixture and live
-// suggest tests: some suggestions come back, and each carries an insertable token.
+// Each autocomplete suggestion carries a token the consumer can insert.
 inline coro::task<void> assert_suggest_shape(aniparse::RequestContext context, std::string partial) {
 	using namespace aniparse;
 

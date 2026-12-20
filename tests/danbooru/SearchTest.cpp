@@ -4,8 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "../TestServices.hpp"
-#include "LiveTest.hpp"
-#include "LiveClient.hpp"
 
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
@@ -126,14 +124,6 @@ CORO_TEST_CASE("Danbooru: search shape from fixture", "[Danbooru]") {
 	parsers::DanbooruParser parser;
 	RequestContext context = fixture_context<parsers::DanbooruParser>("danbooru/fixtures/posts_page.json");
 	co_await danbooru_checks::assert_search_shape(context, "cirno rating:general");
-}
-
-LIVE_CORO_TEST_CASE("Danbooru: live search shape", "[Danbooru]") {
-    parsers::DanbooruParser parser;
-    auto profile = parser.make_profile("main");
-    REQUIRE(profile);
-    auto context = profile->make_session(test_services(aniparse::test::make_live_client())).snapshot();
-    co_await danbooru_checks::assert_search_shape(context, "cirno rating:general");
 }
 
 CORO_TEST_CASE("search builds the /posts.json request with tags, page and limit", "[danbooru]") {

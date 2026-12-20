@@ -25,7 +25,13 @@ project(aniparse-parsers VERSION 0.1
 # ---- FIND DEPENDENCIES
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake")
 
-find_package(aniparse REQUIRED)
+set(ANIPARSE_CORE_SOURCE_DIR "" CACHE PATH "Optional libaniparse source checkout")
+if (NOT TARGET aniparse::aniparse AND ANIPARSE_CORE_SOURCE_DIR)
+	add_subdirectory("${ANIPARSE_CORE_SOURCE_DIR}" libaniparse)
+endif()
+if (NOT TARGET aniparse::aniparse)
+	find_package(aniparse CONFIG REQUIRED)
+endif()
 
 # ---- ADD LIBRARY
 
@@ -103,6 +109,7 @@ if (ANIPARSE_PARSERS_WITH_DEMO)
 endif()
 
 set_property(TARGET aniparse-parsers PROPERTY CXX_STANDARD 20)
+add_library(aniparse::aniparse-parsers ALIAS aniparse-parsers)
 set_property(TARGET aniparse-parsers PROPERTY CXX_STANDARD_REQUIRED ON)
 
 # Match the core's warning bar so parser code is held to the same standard (a
@@ -137,21 +144,20 @@ target_include_directories(aniparse-parsers PUBLIC
 	$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
-# In-tree, cmake/Findaniparse.cmake add_subdirectory's libaniparse, giving the
-# plain `aniparse` target — hence BUILD_INTERFACE. An installed consumer instead
-# recreates aniparse via find_dependency (see aniparse-parsers-config.cmake.in),
-# where it is the namespaced imported target — hence INSTALL_INTERFACE. Before,
-# only BUILD_INTERFACE was set, so the exported target carried no dependency.
-target_link_libraries(aniparse-parsers PUBLIC
-	$<BUILD_INTERFACE:aniparse>
-	$<INSTALL_INTERFACE:aniparse::aniparse>
-)
+target_link_libraries(aniparse-parsers PUBLIC aniparse::aniparse)
 
 if (ANIPARSE_PARSERS_BUILD_EXAMPLES)
 	add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/examples")
 endif()
 
+aniparse_contract_provider(aniparse-parsers
+	HEADER "${CMAKE_CURRENT_LIST_DIR}/tools/contract-sources/PublicContractSources.hpp"
+	FUNCTION "aniparse::parsers::register_public_contract_sources"
+	SOURCES "tools/contract-sources/PublicContractSources.cpp"
+)
+
 if (ANIPARSE_PARSERS_BUILD_TESTS)
+	add_aniparse_contract_runner(aniparse-parsers-live PROVIDERS aniparse-parsers)
 	enable_testing()
 	add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/tests")
 endif()

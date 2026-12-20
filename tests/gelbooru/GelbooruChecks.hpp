@@ -15,9 +15,7 @@
 
 /**
  * @file
- * Structural invariants of Gelbooru autocomplete shared by the fixture and live
- * suggest tests. autocomplete2 is Gelbooru's one credential-free surface, so unlike
- * search it can run live under ANIPARSE_TEST_LIVE without an api_key.
+ * Structural invariants of Gelbooru autocomplete fixture responses.
  */
 namespace gelbooru_checks {
 

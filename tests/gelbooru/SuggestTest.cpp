@@ -4,8 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "../TestServices.hpp"
-#include "LiveTest.hpp"
-#include "LiveClient.hpp"
 
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
@@ -83,14 +81,6 @@ CORO_TEST_CASE("Gelbooru: suggest shape from fixture", "[Gelbooru]") {
 	parsers::GelbooruParser parser;
 	RequestContext context = fixture_context<parsers::GelbooruParser>("gelbooru/fixtures/autocomplete_cat.json");
 	co_await gelbooru_checks::assert_suggest_shape(context, "cat");
-}
-
-LIVE_CORO_TEST_CASE("Gelbooru: live suggest shape", "[Gelbooru]") {
-    parsers::GelbooruParser parser;
-    auto profile = parser.make_profile("main");
-    REQUIRE(profile);
-    auto context = profile->make_session(test_services(aniparse::test::make_live_client())).snapshot();
-    co_await gelbooru_checks::assert_suggest_shape(context, "cat");
 }
 
 CORO_TEST_CASE("Gelbooru suggestions distinguish zero from invalid numeric text", "[Gelbooru][optional-metadata]") {

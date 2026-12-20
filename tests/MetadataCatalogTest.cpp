@@ -3,8 +3,6 @@
  */
 #include "TestServices.hpp"
 #include "CoroTest.hpp"
-#include "LiveTest.hpp"
-#include "LiveClient.hpp"
 #include "support/ParserTest.hpp"
 #include "aniparse/parsers/anilist/AniListParser.hpp"
 #include "aniparse/parsers/kitsu/KitsuParser.hpp"
@@ -266,81 +264,6 @@ CORO_TEST_CASE("Kitsu anime slug detail retains anime external IDs and metadata"
     CHECK(request.url_params.get("filter[slug]") == "a-slug");
 }
 
-LIVE_CORO_TEST_CASE("AniList live anime and manga relations reopen locally", "[AniList][metadata]") {
-    parsers::AniListParser parser;
-    auto profile = parser.make_profile("main");
-    auto context = profile->make_session(test_services(test::make_live_client())).snapshot();
-    auto root = parser.make_catalog_getter("main");
-    // Fullmetal Alchemist: Brotherhood, an anime with a manga adaptation relation.
-    auto entry = co_await root->from_serialized({.url = "5114"}, MediaKind::Anime);
-    REQUIRE(entry);
-    auto info = co_await entry->anime->load_info(context);
-    if (!info) INFO(info.error().message);
-    REQUIRE(info);
-    CHECK_FALSE(info->common.title.empty());
-    auto related = co_await entry->anime->load_related(context, {});
-    if (!related) INFO(related.error().message);
-    REQUIRE(related);
-    bool manga_found = false;
-    for (const auto& row : related->results) {
-        if (row.kind != MediaKind::Manga) continue;
-        REQUIRE(row.handle);
-        auto manga = co_await root->from_serialized(*row.handle, row.kind);
-        REQUIRE(manga);
-        auto manga_info = co_await manga->manga->load_info(context);
-        REQUIRE(manga_info);
-        manga_found = true;
-        break;
-    }
-    CHECK(manga_found);
-    auto search = co_await root->search(context, {.query = "Fullmetal Alchemist"}, {.limit = 10});
-    REQUIRE(search);
-    bool has_anime = false, has_manga = false;
-    for (const auto& row : search->results) {
-        has_anime |= bool(row.anime);
-        has_manga |= bool(row.manga);
-    }
-    CHECK(has_anime);
-    CHECK(has_manga);
-    for (const std::string token : {"ANIME", "MANGA"}) {
-        auto filtered = co_await root->search(context,
-            {.query = "Fullmetal Alchemist", .filters = {{"media_type", SelectionValue{.included = {token}}}}}, {.limit = 3});
-        REQUIRE(filtered);
-        REQUIRE_FALSE(filtered->results.empty());
-        for (const auto& row : filtered->results)
-            CHECK(row.has(token == "ANIME" ? MediaKind::Anime : MediaKind::Manga));
-    }
-}
-
-LIVE_CORO_TEST_CASE("Kitsu live anime relations open source manga", "[Kitsu][metadata]") {
-    parsers::KitsuParser parser;
-    auto profile = parser.make_profile("main");
-    auto context = profile->make_session(test_services(test::make_live_client())).snapshot();
-    auto root = parser.make_catalog_getter("anime");
-    // Cowboy Bebop, a stable public anime resource with manga relations.
-    auto entry = co_await root->from_serialized({.url = "1"}, MediaKind::Anime);
-    REQUIRE(entry);
-    auto info = co_await entry->anime->load_info(context);
-    if (!info) INFO(info.error().message);
-    REQUIRE(info);
-    CHECK_FALSE(info->common.title.empty());
-    auto related = co_await entry->anime->load_related(context, {});
-    if (!related) INFO(related.error().message);
-    REQUIRE(related);
-    bool manga_found = false;
-    for (const auto& row : related->results) {
-        if (row.kind != MediaKind::Manga) continue;
-        REQUIRE(row.handle);
-        auto manga_root = parser.make_catalog_getter("main");
-        auto manga = co_await manga_root->from_serialized(*row.handle, row.kind);
-        REQUIRE(manga);
-        auto manga_info = co_await manga->manga->load_info(context);
-        REQUIRE(manga_info);
-        manga_found = true;
-        break;
-    }
-    CHECK(manga_found);
-}
 
 CORO_TEST_CASE("Metadata getters reject malformed responses and propagate request failures", "[AniList][Kitsu][metadata]") {
     parsers::AniListParser anilist;

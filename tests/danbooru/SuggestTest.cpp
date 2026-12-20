@@ -4,8 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "../TestServices.hpp"
-#include "LiveTest.hpp"
-#include "LiveClient.hpp"
 
 #include "CoroTest.hpp"
 #include "support/ParserTest.hpp"
@@ -89,14 +87,6 @@ CORO_TEST_CASE("Danbooru: suggest shape from fixture", "[Danbooru]") {
 	parsers::DanbooruParser parser;
 	RequestContext context = fixture_context<parsers::DanbooruParser>("danbooru/fixtures/autocomplete_cirno.json");
 	co_await danbooru_checks::assert_suggest_shape(context, "cir");
-}
-
-LIVE_CORO_TEST_CASE("Danbooru: live suggest shape", "[Danbooru]") {
-    parsers::DanbooruParser parser;
-    auto profile = parser.make_profile("main");
-    REQUIRE(profile);
-    auto context = profile->make_session(test_services(aniparse::test::make_live_client())).snapshot();
-    co_await danbooru_checks::assert_suggest_shape(context, "cir");
 }
 
 CORO_TEST_CASE("Danbooru suggestions preserve zero without inventing missing counts", "[Danbooru][optional-metadata]") {

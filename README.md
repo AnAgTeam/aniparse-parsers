@@ -65,21 +65,23 @@ CMake 3.18+ supports the direct configure commands below; the bundled version-3
 presets require CMake 3.21+ and Ninja.
 
 ```sh
-git clone --recurse-submodules https://github.com/AnAgTeam/aniparse-parsers
+git clone https://github.com/AnAgTeam/aniparse-parsers
 cd aniparse-parsers
 ```
 
-With vcpkg, pass its toolchain explicitly (POSIX shell):
+Provide a core checkout with `ANIPARSE_CORE_SOURCE_DIR` or an installed core with
+`aniparse_DIR`. With vcpkg, pass its toolchain explicitly:
 
 ```sh
 cmake -S . -B build \
   -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+  -DANIPARSE_CORE_SOURCE_DIR=/path/to/libaniparse \
   -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ```
 
 For dependencies installed on the system, omit `CMAKE_TOOLCHAIN_FILE`. See the
-[core's build requirements](libaniparse/README.md#requirements) and this
+[core's build requirements](https://github.com/AnAgTeam/aniparse/blob/nightly/README.md#requirements) and this
 repository's [vcpkg manifest](vcpkg.json).
 
 The Windows `x64-debug` / `x64-release` presets configure the vcpkg toolchain from
@@ -206,24 +208,25 @@ creating contexts. Use that wrapper only when the Demo source is compiled in.
 
 ## Tests and writing a source
 
-Ordinary test runs use fixtures; live cases are skipped by default:
+CTest runs the offline fixtures:
 
 ```sh
 ctest --test-dir build --output-on-failure
 ```
 
-To opt into a source's network checks (POSIX shell):
+For a live check, build the online runner and select a source:
 
 ```sh
-ANIPARSE_TEST_LIVE=1 ./build/tests/aniparse-parsers-tests '[Kitsu][metadata][network]'
+cmake --build build --target aniparse-parsers-live
+./build/aniparse-parsers-live --parser Kitsu --catalog anime '[metadata]'
 ```
 
 See [fixture and live tests](docs/LIVE-TESTS.md) for tags, backend requirements and
 credential-dependent operations. To implement a source, start with the
 [parser-writing guide](docs/WRITING-A-PARSER.md), the core's
-[minimal manga parser](libaniparse/examples/example_manga_parser.cpp), and its
-[focused feature examples](libaniparse/examples/README.md).
-JSON sources use [typed response models](libaniparse/docs/json-models.md);
+[minimal manga parser](https://github.com/AnAgTeam/aniparse/blob/nightly/examples/example_manga_parser.cpp), and its
+[focused feature examples](https://github.com/AnAgTeam/aniparse/blob/nightly/examples/README.md).
+JSON sources use [typed response models](https://github.com/AnAgTeam/aniparse/blob/nightly/docs/json-models.md);
 [JSON validation builds](docs/LIVE-TESTS.md#json-validation-builds) apply strict
 checks and diagnostic paths inside the actual getter operations.
 

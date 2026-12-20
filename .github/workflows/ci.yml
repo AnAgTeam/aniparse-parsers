@@ -2,7 +2,7 @@ name: ci
 
 # Two guard legs in parallel over the parser layer: MSVC /analyze lifetime gate
 # (compile-time) and AddressSanitizer over the mapping test suite (runtime). The
-# libaniparse core rides as a recursive submodule.
+# libaniparse core is checked out separately.
 on:
   push:
     branches: [nightly, master, main]
@@ -23,6 +23,15 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Checkout libaniparse
+        if: ${{ hashFiles('libaniparse/CMakeLists.txt') == '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: AnAgTeam/aniparse
+          ref: ${{ vars.ANIPARSE_CORE_REF || 'nightly' }}
+          path: libaniparse
+          submodules: recursive
+
       - name: Set up MSVC (x64)
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -39,7 +48,7 @@ jobs:
           echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
 
-      # Key on this repo's manifest plus the submodule core's manifests.
+      # Key on this repo's manifest plus the core checkout's manifests.
       - name: Cache vcpkg binaries
         uses: actions/cache@v4
         with:
@@ -50,7 +59,7 @@ jobs:
 
       - name: Configure (x64-debug + /analyze gate)
         shell: pwsh
-        run: cmake --preset x64-debug -D ANIPARSE_PARSERS_ANALYZE=ON
+        run: cmake --preset x64-debug -D ANIPARSE_CORE_SOURCE_DIR=libaniparse -D ANIPARSE_PARSERS_ANALYZE=ON
 
       # /analyze is PRIVATE to `aniparse-parsers`; build just that target.
       - name: Build parsers under /analyze
@@ -71,6 +80,15 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
+
+      - name: Checkout libaniparse
+        if: ${{ hashFiles('libaniparse/CMakeLists.txt') == '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: AnAgTeam/aniparse
+          ref: ${{ vars.ANIPARSE_CORE_REF || 'nightly' }}
+          path: libaniparse
+          submodules: recursive
 
       - name: Set up MSVC (x64)
         uses: ilammy/msvc-dev-cmd@v1
@@ -100,6 +118,7 @@ jobs:
         shell: pwsh
         run: >
           cmake --preset x64-debug
+          -D ANIPARSE_CORE_SOURCE_DIR=libaniparse
           -D "CMAKE_CXX_FLAGS=$env:ASAN_CXX_FLAGS"
           -D ANIPARSE_PARSERS_ANALYZE=OFF
 

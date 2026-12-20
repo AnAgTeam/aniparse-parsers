@@ -161,8 +161,6 @@ inline boost::json::value load_fixture_json(std::string_view relative) {
 	return boost::json::parse(read_fixture(relative));
 }
 
-// The fixture path never changes with ANIPARSE_TEST_LIVE: network checks are
-// separate LIVE_CORO_TEST_CASE cases using a fresh profile and real transport.
 template<class Source>
 RequestContext fixture_context(std::string_view fixture_rel) {
     return context_over<Source>(make_mock(read_fixture(fixture_rel)));

@@ -35,5 +35,5 @@ and ownership requirements, before editing.
   the default build context (diagnostics by default, plus strictness in fresh
   test builds), and forward the full context from custom
   `tag_invoke` converters to nested conversions. See the
-  [JSON model guide](libaniparse/docs/json-models.md) and
+  [JSON model guide](https://github.com/AnAgTeam/aniparse/blob/nightly/docs/json-models.md) and
   [validation builds](docs/LIVE-TESTS.md#json-validation-builds).

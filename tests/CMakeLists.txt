@@ -6,7 +6,7 @@
 # loaders live in support/.
 add_executable(aniparse-parsers-tests
 	"catch_amalgamated.cpp" "catch_amalgamated.hpp"
-	"CoroTest.hpp" "LiveTest.hpp" "LiveClient.hpp"
+	"CoroTest.hpp"
 	"support/ParserTest.hpp"
 	"danbooru/DanbooruChecks.hpp"
 	"danbooru/MappingTest.cpp"
